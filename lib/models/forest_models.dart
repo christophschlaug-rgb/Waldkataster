@@ -244,6 +244,7 @@ class ForestObject {
   final String note;
   final List<String> photos;
   final String? parcelId;
+  final double? bhd; // Brusthoehendurchmesser in cm (Z-Baum)
   final DateTime updatedAt;
 
   const ForestObject({
@@ -259,16 +260,22 @@ class ForestObject {
     this.note = '',
     this.photos = const [],
     this.parcelId,
+    this.bhd,
     required this.updatedAt,
   });
 
   bool get isJagd => kind == 'jagd';
   bool get isPflanz => kind == 'pflanz';
+  bool get isZBaum => kind == 'zbaum';
 
   String get title {
     if (isJagd) {
       final t = kJagdTypen[subtype] ?? 'Jagdeinrichtung';
       return number.isEmpty ? t : '$t $number';
+    }
+    if (isZBaum) {
+      final t = subtype.isEmpty ? 'Z-Baum' : 'Z-Baum $subtype';
+      return number.isEmpty ? t : '$t Nr. $number';
     }
     if (isPflanz) {
       final t = subtype.isEmpty ? 'Anpflanzung' : 'Anpflanzung $subtype';
@@ -287,6 +294,8 @@ class ForestObject {
     String? note,
     List<String>? photos,
     String? parcelId,
+    double? bhd,
+    bool clearBhd = false,
   }) {
     return ForestObject(
       id: id,
@@ -301,6 +310,7 @@ class ForestObject {
       note: note ?? this.note,
       photos: photos ?? this.photos,
       parcelId: parcelId ?? this.parcelId,
+      bhd: clearBhd ? null : (bhd ?? this.bhd),
       updatedAt: DateTime.now(),
     );
   }
@@ -318,6 +328,7 @@ class ForestObject {
         'note': note,
         'photos': jsonEncode(photos),
         'parcel_id': parcelId,
+        'bhd': bhd,
         'updated_at': updatedAt.toIso8601String(),
       };
 
@@ -344,6 +355,7 @@ class ForestObject {
       note: (m['note'] as String?) ?? '',
       photos: photos,
       parcelId: m['parcel_id'] as String?,
+      bhd: (m['bhd'] as num?)?.toDouble(),
       updatedAt: DateTime.parse(m['updated_at'] as String),
     );
   }
@@ -516,14 +528,18 @@ class Measure {
 /// Symbol und Farbe eines Waldobjekts (Jagdeinrichtung, Habitatbaum, Anpflanzung).
 IconData objectIconOf(ForestObject o) {
   if (o.isJagd) return Icons.cabin;
+  if (o.isZBaum) return Icons.star;
   if (o.isPflanz) return Icons.grass;
   return Icons.park;
 }
 
 Color objectColorOf(ForestObject o) {
   if (o.isJagd) return const Color(0xFF6A1B9A);
+  if (o.isZBaum) return const Color(0xFFF9A825);
   if (o.isPflanz) return const Color(0xFF43A047);
   return const Color(0xFF2E7D32);
 }
 
 const List<String> kPflanzStatus = ['Geplant', 'Gepflanzt', 'Nachbesserung nötig'];
+
+const List<String> kZBaumStatus = ['Ausgewählt', 'Gefördert', 'Ausgefallen oder entnommen'];
