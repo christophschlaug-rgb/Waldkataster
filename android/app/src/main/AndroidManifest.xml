@@ -3,6 +3,8 @@
     <!-- Nur die wirklich benoetigten Berechtigungen: -->
     <!-- Internet fuer die Kartendienste -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Netzwerkart pruefen: Sicherung nur im WLAN -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Eigene Position auf der Karte (nur im Vordergrund) -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
@@ -15,7 +17,7 @@
     </queries>
 
     <application
-        android:label="Waldkataster"
+        android:label="Mein Forstrevier"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
         android:allowBackup="false"
