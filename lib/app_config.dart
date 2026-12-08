@@ -1,5 +1,15 @@
 /// Android-Paketname (wird auch als Kennung gegenueber den Kartendiensten genutzt).
-const String kAppPackage = 'de.waldkataster.app';
+const String kAppPackage = 'de.meinforstrevier.app';
+
+/// Name der App und Kontakt fuer Feedback.
+const String kAppName = 'Mein Forstrevier';
+const String kContactName = 'Christoph Schlaug';
+const String kContactMail = 'christophschlaug@gmail.com';
+
+/// Quellenangabe der Bodenuebersichtskarte (Landesamt fuer Geologie und Bergbau).
+const String kSoilAttribution =
+    '© Landesamt für Geologie und Bergbau Rheinland-Pfalz (LGB), '
+    'Bodenübersichtskarte 1:50.000, dl-de/by-2-0 [Daten bearbeitet]';
 
 /// Pflichtangabe der Datenlizenz (dl-de/by-2-0) des Landesamts fuer
 /// Vermessung und Geobasisinformation Rheinland-Pfalz.

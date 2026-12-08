@@ -7,16 +7,16 @@ void main() {
   WidgetsFlutterBinding.ensureInitialized();
   // Der Kompass ist auf Hochformat ausgelegt.
   SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
-  runApp(const WaldkatasterApp());
+  runApp(const ForstrevierApp());
 }
 
-class WaldkatasterApp extends StatelessWidget {
-  const WaldkatasterApp({super.key});
+class ForstrevierApp extends StatelessWidget {
+  const ForstrevierApp({super.key});
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Waldkataster',
+      title: 'Mein Forstrevier',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(
