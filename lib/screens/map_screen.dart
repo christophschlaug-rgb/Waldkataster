@@ -27,6 +27,12 @@ import 'object_sheet.dart';
 import 'parcel_screen.dart';
 import 'shape_screen.dart';
 import 'view_screen.dart';
+import '../services/backup_service.dart';
+import '../services/native_bridge.dart';
+import '../services/report_service.dart';
+import '../services/soil_service.dart';
+import 'backup_screen.dart';
+import 'info_screen.dart';
 import '../services/db_service.dart';
 import '../services/grenzpunkt_service.dart';
 import '../services/heading_tracker.dart';
@@ -74,7 +80,7 @@ class MapScreen extends StatefulWidget {
 
 class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   static const MethodChannel _screenChannel =
-      MethodChannel('de.waldkataster.app/screen');
+      MethodChannel('de.meinforstrevier.app/native');
 
   final MapController _map = MapController();
   final HeadingTracker _heading = HeadingTracker();
@@ -131,6 +137,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   List<GeoShape> _shapes = [];
   _DrawSession? _draw;
   String? _placeChoice;
+  bool _backupRunning = false;
+  String? _selParcelId;
   bool _pickMode = false;
   bool _pickBusy = false;
   FlurstueckHit? _pending;
@@ -173,8 +181,10 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.paused) {
       _stopSensors();
+      _maybeAutoBackup();
     } else if (state == AppLifecycleState.resumed && !_loading) {
       _startSensors();
+      _maybeAutoBackup();
     }
   }
 
@@ -236,6 +246,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       });
       _startSensors();
       _applyKeepAwake();
+      _maybeAutoBackup();
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -795,6 +806,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   }
 
   void _showParcelQuick(Parcel p) {
+    setState(() => _selParcelId = p.id);
     showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
@@ -865,6 +877,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       }
     }
 
+    final soil = await SoilService.at(hit.geometry.centroid);
+    if (!mounted) return;
     setState(() => _pending = hit);
     final controller = TextEditingController(text: hit.label);
     final answer = await showDialog<String>(
@@ -879,7 +893,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
               Text(
                 'Flurstück: ${hit.label}\nFläche: ${formatArea(hit.area)}'
                 '${hit.lage != null ? '\nLage: ${hit.lage}' : ''}'
-                '${hit.nutzung != null ? '\nNutzung laut Kataster: ${hit.nutzung}' : ''}',
+                '${hit.nutzung != null ? '\nNutzung laut Kataster: ${hit.nutzung}' : ''}'
+                '${soil.text != null ? '\nBoden (BK50): ${soil.text}' : (soil.props.isNotEmpty ? '\nBoden (Rohdaten): ${soil.props.entries.take(6).map((e) => '${e.key}: ${e.value}').join('; ')}' : (soil.error != null ? '\nBoden: ${soil.error}' : ''))}',
               ),
               const SizedBox(height: 12),
               if (target == null)
@@ -948,6 +963,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
         final notes = <String>[
           if (hit.nutzung != null) 'Nutzung laut Kataster: ${hit.nutzung}',
           if (hit.lage != null) 'Lage: ${hit.lage}',
+          if (soil.text != null)
+            'Boden (Bodenübersichtskarte 1:50.000, LGB-RLP): ${soil.text}',
         ];
         if (notes.isNotEmpty) {
           final ownerId = 'p:${target.id}';
@@ -985,6 +1002,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
         final notes = <String>[
           if (hit.nutzung != null) 'Nutzung laut Kataster: ${hit.nutzung}',
           if (hit.lage != null) 'Lage: ${hit.lage}',
+          if (soil.text != null)
+            'Boden (Bodenübersichtskarte 1:50.000, LGB-RLP): ${soil.text}',
         ];
         if (notes.isNotEmpty) {
           final ownerId = 'p:f:${hit.id}';
@@ -1345,6 +1364,11 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
               onTap: () => Navigator.pop(ctx, 'habitat'),
             ),
             ListTile(
+              leading: const Icon(Icons.star),
+              title: const Text('Zukunftsbaum (Z-Baum)'),
+              onTap: () => Navigator.pop(ctx, 'zbaum'),
+            ),
+            ListTile(
               leading: const Icon(Icons.grass),
               title: const Text('Anpflanzung'),
               subtitle: const Text('Einzelne Bäume oder kleine Gruppe'),
@@ -1372,7 +1396,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     var target = at;
     var acc = accuracy;
     if (target == null) {
-      final where = choice == 'habitat' ? 'here' : await _askWhere();
+      final where =
+          (choice == 'habitat' || choice == 'zbaum') ? 'here' : await _askWhere();
       if (where == null) return;
       if (where == 'here') {
         final p = _pos;
@@ -1426,7 +1451,10 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   Future<void> _createByChoice(String choice, LatLng at, double? accuracy) async {
     if (choice == 'point') {
       await _createOwnPoint(at);
-    } else if (choice == 'jagd' || choice == 'habitat' || choice == 'pflanz') {
+    } else if (choice == 'jagd' ||
+        choice == 'habitat' ||
+        choice == 'pflanz' ||
+        choice == 'zbaum') {
       await _createObject(choice, at, accuracy);
     }
   }
@@ -1440,8 +1468,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       lat: at.latitude,
       lon: at.longitude,
       accuracy: accuracy,
-      zustand: kind == 'pflanz' ? 'Gepflanzt' : '',
-      checkedOn: kind == 'pflanz' ? DateTime.now() : null,
+      zustand: kind == 'pflanz' ? 'Gepflanzt' : (kind == 'zbaum' ? 'Ausgewählt' : ''),
+      checkedOn: (kind == 'pflanz' || kind == 'zbaum') ? DateTime.now() : null,
       parcelId: _parcelIdAt(at),
       updatedAt: DateTime.now(),
     );
@@ -2261,6 +2289,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
         .map((d) => d.title)
         .toList();
 
+    final boundary = _boundaryText();
     final notes = <String>[
       if (_settings.pointsOn && _loadingPoints) 'Grenzpunkte werden geladen …',
       if (_settings.pointsOn && !_loadingPoints && _pointsMessage != null)
@@ -2326,6 +2355,17 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                 for (final n in notes) ...[
                   const SizedBox(height: 6),
                   _chip(n, bg: Colors.white, fg: Colors.black87),
+                ],
+                if (boundary != null) ...[
+                  const SizedBox(height: 6),
+                  _chip(
+                    _selParcelId != null ? '$boundary\nTippen zum Beenden' : boundary,
+                    bg: Colors.white,
+                    fg: Colors.black87,
+                    onTap: _selParcelId != null
+                        ? () => setState(() => _selParcelId = null)
+                        : null,
+                  ),
                 ],
                 if (_placeChoice != null) ...[
                   const SizedBox(height: 6),
@@ -2562,6 +2602,99 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
 
   bool _vis(String key) => !_settings.hidden.contains(key);
 
+  /// Automatische Sicherung: hoechstens taeglich, nur im WLAN, nur bei
+  /// Aenderungen (Entscheidung trifft der Sicherungsdienst).
+  Future<void> _maybeAutoBackup() async {
+    if (_backupRunning || !mounted) return;
+    _backupRunning = true;
+    try {
+      await BackupService.runAuto();
+    } catch (_) {
+      // Fehler zeigt die Seite "Sicherung" an
+    } finally {
+      _backupRunning = false;
+    }
+  }
+
+  Future<void> _reloadAll() async {
+    try {
+      final list = await DbService.instance.all();
+      if (mounted) setState(() => _saved = {for (final p in list) p.id: p});
+    } catch (_) {}
+    await _reloadForest();
+  }
+
+  void _openBackup() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => BackupScreen(onRestored: _reloadAll)),
+    );
+  }
+
+  void _openInfo() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => const InfoScreen()),
+    );
+  }
+
+  Future<void> _openReport() async {
+    _snack('PDF wird erstellt …');
+    try {
+      final bytes = await ReportService.build();
+      final now = DateTime.now();
+      String two(int v) => v.toString().padLeft(2, '0');
+      final name =
+          'Mein_Forstrevier_Dokumentation_${now.year}-${two(now.month)}-${two(now.day)}.pdf';
+      final ok = await NativeBridge.saveFile(name, 'application/pdf', bytes);
+      _snack(ok ? 'PDF gespeichert.' : 'Speichern abgebrochen.');
+    } catch (e) {
+      _snack('PDF konnte nicht erstellt werden: $e');
+    }
+  }
+
+  /// Abstand zur Parzellengrenze: fuer die gewaehlte Parzelle, sonst fuer die
+  /// Parzelle, in der man gerade steht.
+  String? _boundaryText() {
+    if (!_settings.boundaryInfo) return null;
+    final pos = _pos;
+    if (pos == null) return null;
+    final here = LatLng(pos.latitude, pos.longitude);
+    final sel = _selParcelId;
+
+    _ParcelView? view;
+    for (final v in _parcels) {
+      final match = sel != null ? v.parcel.id == sel : v.geometry.contains(here);
+      if (match) {
+        view = v;
+        break;
+      }
+    }
+    if (view == null) return null;
+
+    var bestPoint = double.infinity;
+    LatLng? bestPt;
+    var bestLine = double.infinity;
+    for (final poly in view.geometry.polygons) {
+      for (final ring in poly) {
+        for (var i = 0; i < ring.length; i++) {
+          final pt = ring[i];
+          final d = distM(here, pt);
+          if (d < bestPoint) {
+            bestPoint = d;
+            bestPt = pt;
+          }
+          final dl = distanceToSegmentM(here, pt, ring[(i + 1) % ring.length]);
+          if (dl < bestLine) bestLine = dl;
+        }
+      }
+    }
+    if (bestPt == null) return null;
+    final bearing = (_distance.bearing(here, bestPt) + 360) % 360;
+    final inside = view.geometry.contains(here);
+    return '${view.parcel.name}${inside ? '' : ' (außerhalb)'}: '
+        'Grenze ${formatMeters(bestLine)} · nächster Grenzpunkt '
+        '${formatMeters(bestPoint)} ${cardinal(bearing)}';
+  }
+
   void _openView() {
     final counts = <String, int>{
       'own': _saved.values.where((p) => p.isOwn).length,
@@ -2725,6 +2858,13 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
           ),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
+            title: const Text('Abstand zur Parzellengrenze'),
+            subtitle: const Text('Nächster Grenzpunkt der gewählten oder aktuellen Parzelle'),
+            value: s.boundaryInfo,
+            onChanged: (v) => _change(setSheet, () => _settings.boundaryInfo = v),
+          ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
             title: const Text('Genauigkeit des Katasters'),
             subtitle: const Text('Farbflächen der Lagegenauigkeit'),
             value: s.gstOn,
@@ -2781,6 +2921,26 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
           ),
           ListTile(
             contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.cloud_upload_outlined),
+            title: const Text('Sicherung'),
+            subtitle: const Text('Ordner, automatisch im WLAN, Wiederherstellen'),
+            onTap: () {
+              Navigator.of(ctx).pop();
+              _openBackup();
+            },
+          ),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.picture_as_pdf_outlined),
+            title: const Text('PDF-Dokumentation erstellen'),
+            subtitle: const Text('Ganzer Betrieb, ohne Fotos'),
+            onTap: () {
+              Navigator.of(ctx).pop();
+              _openReport();
+            },
+          ),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
             leading: const Icon(Icons.fact_check_outlined),
             title: const Text('Dienste prüfen'),
             onTap: () {
@@ -2791,10 +2951,10 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
           ListTile(
             contentPadding: EdgeInsets.zero,
             leading: const Icon(Icons.info_outline),
-            title: const Text('Info und Quellen'),
+            title: const Text('Info, Datenschutz und Feedback'),
             onTap: () {
               Navigator.of(ctx).pop();
-              _showInfo();
+              _openInfo();
             },
           ),
         ],

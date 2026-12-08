@@ -37,6 +37,7 @@ class _ObjectSheetState extends State<ObjectSheet> {
   late List<String> _photos;
   late final TextEditingController _number;
   late final TextEditingController _nameCtl;
+  late final TextEditingController _bhd;
   late final TextEditingController _note;
 
   @override
@@ -49,6 +50,9 @@ class _ObjectSheetState extends State<ObjectSheet> {
     _photos = List<String>.of(o.photos);
     _number = TextEditingController(text: o.number);
     _nameCtl = TextEditingController(text: o.subtype);
+    _bhd = TextEditingController(
+      text: o.bhd == null ? '' : o.bhd!.toString().replaceAll('.', ','),
+    );
     _note = TextEditingController(text: o.note);
   }
 
@@ -56,6 +60,7 @@ class _ObjectSheetState extends State<ObjectSheet> {
   void dispose() {
     _number.dispose();
     _nameCtl.dispose();
+    _bhd.dispose();
     _note.dispose();
     super.dispose();
   }
@@ -133,7 +138,11 @@ class _ObjectSheetState extends State<ObjectSheet> {
   }
 
   Future<void> _save() async {
+    final bhdText = _bhd.text.trim().replaceAll(',', '.');
+    final bhdValue = bhdText.isEmpty ? null : double.tryParse(bhdText);
     final o = widget.object.copyWith(
+      bhd: bhdValue,
+      clearBhd: bhdValue == null,
       subtype: widget.object.isPflanz ? _nameCtl.text.trim() : _subtype,
       number: _number.text.trim(),
       zustand: _zustand,
@@ -183,7 +192,11 @@ class _ObjectSheetState extends State<ObjectSheet> {
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
           children: [
             Text(
-              o.isJagd ? 'Jagdeinrichtung' : (o.isPflanz ? 'Anpflanzung' : 'Habitatbaum'),
+              o.isJagd
+                  ? 'Jagdeinrichtung'
+                  : (o.isPflanz
+                      ? 'Anpflanzung'
+                      : (o.isZBaum ? 'Zukunftsbaum (Z-Baum)' : 'Habitatbaum')),
               style: const TextStyle(fontSize: 13, color: Colors.grey),
             ),
             SelectableText(
@@ -298,6 +311,60 @@ class _ObjectSheetState extends State<ObjectSheet> {
                   labelText: 'Anzahl Pflanzen',
                   border: OutlineInputBorder(),
                 ),
+              ),
+            ] else if (o.isZBaum) ...[
+              LabeledDropdown(
+                label: 'Baumart',
+                value: _subtype,
+                options: kBaumarten,
+                onChanged: (v) => setState(() => _subtype = v),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _number,
+                decoration: const InputDecoration(
+                  labelText: 'Nummer oder Markierung',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _bhd,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                decoration: const InputDecoration(
+                  labelText: 'BHD in cm',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 12),
+              LabeledDropdown(
+                label: 'Status',
+                value: _zustand,
+                options: kZBaumStatus,
+                onChanged: (v) => setState(() => _zustand = v),
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      _checked == null
+                          ? 'Auswahldatum: offen'
+                          : 'Auswahldatum: ${formatDate(_checked!).substring(0, 10)}',
+                    ),
+                  ),
+                  if (_checked != null)
+                    IconButton(
+                      tooltip: 'Datum entfernen',
+                      icon: const Icon(Icons.clear),
+                      onPressed: () => setState(() => _checked = null),
+                    ),
+                  IconButton(
+                    tooltip: 'Datum wählen',
+                    icon: const Icon(Icons.calendar_month),
+                    onPressed: _pickDate,
+                  ),
+                ],
               ),
             ] else ...[
               LabeledDropdown(

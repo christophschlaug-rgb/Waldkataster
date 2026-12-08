@@ -37,6 +37,7 @@ class _ViewScreenState extends State<ViewScreen> {
     _Item('jagd', 'Jagdeinrichtungen', Icons.cabin, Color(0xFF6A1B9A)),
     _Item('habitat', 'Habitatbäume', Icons.park, Color(0xFF2E7D32)),
     _Item('pflanz', 'Anpflanzungen', Icons.grass, Color(0xFF43A047)),
+    _Item('zbaum', 'Zukunftsbäume (Z-Bäume)', Icons.star, Color(0xFFF9A825)),
     _Item('damages', 'Frühere Schäden (Käfernest, Sturmschaden)',
         Icons.bug_report, Color(0xFFC62828)),
   ];
