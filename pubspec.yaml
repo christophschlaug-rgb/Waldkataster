@@ -1,7 +1,7 @@
 name: waldkataster_app
-description: "Waldkataster: Flurkarte, Luftbild und GPS-Position fuer den Wald (Rheinland-Pfalz)."
+description: "Mein Forstrevier: Flurkarte, Luftbild, Parzellen und Maßnahmen fuer den Wald (Rheinland-Pfalz)."
 publish_to: 'none'
-version: 1.7.1+15
+version: 2.0.0+16
 
 environment:
   sdk: '>=3.3.0 <4.0.0'
@@ -32,6 +32,10 @@ dependencies:
 
   # Fotos aufnehmen (ueber die Kamera-App des Handys)
   image_picker: ^1.1.2
+
+  # PDF-Dokumentation und verkleinerte Fotos fuer die Sicherung
+  pdf: ^3.11.1
+  image: ^4.2.0
 
   # Verschluesselte lokale Datenbank fuer eigene Punkte und Grenzpunkt-Status;
   # der Schluessel liegt im Android Keystore

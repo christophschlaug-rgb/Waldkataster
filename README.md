@@ -1,6 +1,6 @@
-# Waldkataster
+# Mein Forstrevier
 
-Android-App für den Wald in Rheinland-Pfalz: Flurkarte und Luftbild mit
+Android-App "Mein Forstrevier" (früher Waldkataster) für den Wald in Rheinland-Pfalz: Flurkarte und Luftbild mit
 eigener GPS-Position, Grenzpunkte und Zielführung.
 (Meilenstein 1 bis 5 der Anforderungen.)
 
@@ -152,3 +152,20 @@ fehlt, hilft die Seite "Dienste prüfen" (Menü Ebenen → Dienste prüfen).
 - Anpflanzung (Punkt) mit denselben Angaben wie die Anpflanzung als Fläche
 - Habitatbaum wird immer an der eigenen Position angelegt
 - Wege werden in kräftigem Pink dargestellt
+
+### Neu in Version 2.0
+
+- Neuer Name "Mein Forstrevier" mit neuer interner Kennung `de.meinforstrevier.app`
+  (installiert sich als eigene App; alte Version bei Bedarf deinstallieren)
+- Sicherung in einen Ordner deiner Wahl (z. B. OneDrive über "Anderer Speicher"):
+  alle Daten als eine Datei, Fotos verkleinert und nur einmal übertragen;
+  automatisch höchstens einmal täglich, nur im WLAN und nur bei Änderungen;
+  "Jetzt sichern" und Wiederherstellung auf einem anderen Gerät
+- PDF-Dokumentation des ganzen Betriebs (ohne Fotos)
+- Info-Seite mit Kontakt, Datenschutz, Quellen, Lizenzen und Feedback-Knopf
+  (E-Mail mit App- und Geräteangaben)
+- Zukunftsbäume (Z-Bäume) mit Baumart, Nummer, BHD, Status und Fotos
+- Abstand zur Parzellengrenze und zum nächsten Grenzpunkt der gewählten oder
+  aktuellen Parzelle (abschaltbar)
+- Bodentyp der Bodenübersichtskarte 1:50.000 wird beim Auswählen einer Parzelle
+  in die Bemerkungen übernommen (Quelle: LGB Rheinland-Pfalz)
