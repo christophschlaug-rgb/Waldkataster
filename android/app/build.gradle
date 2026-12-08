@@ -14,7 +14,7 @@ if (hasKeystore) {
 }
 
 android {
-    namespace 'de.waldkataster.app'
+    namespace 'de.meinforstrevier.app'
     compileSdk 36
     ndkVersion flutter.ndkVersion
 
@@ -28,7 +28,7 @@ android {
     }
 
     defaultConfig {
-        applicationId "de.waldkataster.app"
+        applicationId "de.meinforstrevier.app"
         minSdkVersion 23
         targetSdkVersion 34
         versionCode flutter.versionCode
@@ -53,6 +53,10 @@ android {
             shrinkResources false
         }
     }
+}
+
+dependencies {
+    implementation 'androidx.documentfile:documentfile:1.0.1'
 }
 
 flutter {
