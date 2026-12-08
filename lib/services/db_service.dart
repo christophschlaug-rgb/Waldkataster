@@ -9,6 +9,19 @@ import '../models/marked_point.dart';
 import '../models/shape_models.dart';
 import 'secure_storage_service.dart';
 
+/// Alle Tabellen, die gesichert und wiederhergestellt werden.
+const List<String> kBackupTables = [
+  'points',
+  'parcels',
+  'depts',
+  'stands',
+  'kulturen',
+  'objects',
+  'damages',
+  'measures',
+  'shapes',
+];
+
 /// Verschluesselte lokale Datenbank (SQLCipher) fuer Punkte, Parzellen,
 /// Abteilungen, Bestandsaufnahmen, Kulturen und Waldobjekte.
 class DbService {
@@ -26,7 +39,7 @@ class DbService {
 
   Future<Database> _open() async {
     final dir = await getApplicationDocumentsDirectory();
-    final path = join(dir.path, 'waldkataster.db');
+    final path = join(dir.path, 'forstrevier.db');
     final dbExists = await File(path).exists();
     final password = await SecureStorageService.instance
         .getOrCreateDbKey(allowCreate: !dbExists);
@@ -34,7 +47,7 @@ class DbService {
     return openDatabase(
       path,
       password: password,
-      version: 5,
+      version: 6,
       onCreate: (db, version) async {
         await _createPoints(db);
         await _createForest(db);
@@ -45,6 +58,11 @@ class DbService {
         if (oldVersion < 2) await _createForest(db);
         if (oldVersion < 3) await _createDamagesAndMeasures(db);
         if (oldVersion < 4) await _createShapes(db);
+        if (oldVersion < 6) {
+          try {
+            await db.execute('ALTER TABLE objects ADD COLUMN bhd REAL');
+          } catch (_) {}
+        }
         if (oldVersion < 5) {
           // Teilflaeche heisst jetzt Anpflanzung; Sturmschaden-Status umbenannt
           await db.execute("UPDATE shapes SET kind = 'pflanzung' WHERE kind = 'teil'");
@@ -193,9 +211,35 @@ class DbService {
         note TEXT,
         photos TEXT,
         parcel_id TEXT,
+        bhd REAL,
         updated_at TEXT NOT NULL
       )
     ''');
+  }
+
+  // ------------------------------------------- Sicherung, Wiederherstellung
+
+  Future<Map<String, List<Map<String, Object?>>>> dumpAll() async {
+    final db = await database;
+    final out = <String, List<Map<String, Object?>>>{};
+    for (final t in kBackupTables) {
+      final rows = await db.query(t);
+      out[t] = [for (final r in rows) Map<String, Object?>.from(r)];
+    }
+    return out;
+  }
+
+  /// Ersetzt den gesamten Datenbestand durch die gesicherten Tabellen.
+  Future<void> restoreAll(Map<String, List<Map<String, Object?>>> tables) async {
+    final db = await database;
+    await db.transaction((txn) async {
+      for (final t in kBackupTables) {
+        await txn.delete(t);
+        for (final row in tables[t] ?? const <Map<String, Object?>>[]) {
+          await txn.insert(t, row);
+        }
+      }
+    });
   }
 
   // ------------------------------------------------------------ Punkte

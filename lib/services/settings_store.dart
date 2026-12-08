@@ -12,6 +12,7 @@ class MapSettings {
   bool keepAwake;
   bool pointsOn;
   bool parcelLabels;
+  bool boundaryInfo;
   bool hintSeen;
 
   /// Gewaehlte Ebenen der Flurkarte; null = Standardauswahl der App.
@@ -32,6 +33,7 @@ class MapSettings {
     this.keepAwake = false,
     this.pointsOn = true,
     this.parcelLabels = false,
+    this.boundaryInfo = true,
     this.hintSeen = false,
     this.flurLayers,
     this.aerialLayers,
@@ -49,6 +51,7 @@ class MapSettings {
       keepAwake: p.getBool('keepAwake') ?? false,
       pointsOn: p.getBool('pointsOn') ?? true,
       parcelLabels: p.getBool('parcelLabels') ?? false,
+      boundaryInfo: p.getBool('boundaryInfo') ?? true,
       hintSeen: p.getBool('hintSeen') ?? false,
       flurLayers: p.getStringList('flurLayers'),
       aerialLayers: p.getStringList('aerialLayers'),
@@ -66,6 +69,7 @@ class MapSettings {
     await p.setBool('keepAwake', keepAwake);
     await p.setBool('pointsOn', pointsOn);
     await p.setBool('parcelLabels', parcelLabels);
+    await p.setBool('boundaryInfo', boundaryInfo);
     await p.setBool('hintSeen', hintSeen);
     final layers = flurLayers;
     if (layers == null) {
