@@ -35,7 +35,7 @@ dependencies:
 
   # PDF-Dokumentation und verkleinerte Fotos fuer die Sicherung
   pdf: ^3.11.1
-  image: ^4.2.0
+  image: 4.8.0
 
   # Verschluesselte lokale Datenbank fuer eigene Punkte und Grenzpunkt-Status;
   # der Schluessel liegt im Android Keystore
