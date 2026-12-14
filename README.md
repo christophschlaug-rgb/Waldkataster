@@ -169,3 +169,12 @@ fehlt, hilft die Seite "Dienste prüfen" (Menü Ebenen → Dienste prüfen).
   aktuellen Parzelle (abschaltbar)
 - Bodentyp der Bodenübersichtskarte 1:50.000 wird beim Auswählen einer Parzelle
   in die Bemerkungen übernommen (Quelle: LGB Rheinland-Pfalz)
+
+### Neu in Version 2.1
+
+- Bodentyp im Steckbrief: beim Auswählen einer Parzelle wird nur noch die
+  Bodengroßlandschaft (GENLEG1_T) übernommen und im neuen Feld "Bodentyp"
+  der Bestandsaufnahme gespeichert (auch in der PDF-Dokumentation)
+- Schummerung (Geländerelief) als zuschaltbare Ebene mit einstellbarer Deckkraft
+- Sturzflutgefahrenkarte des Landes (Wassertiefe, Fließrichtung,
+  Fließgeschwindigkeit; Szenarien wählbar) als zuschaltbare Ebene
