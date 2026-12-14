@@ -150,6 +150,7 @@ class Stand {
   final String struktur;
   final String zustand;
   final String bemerkungen;
+  final String boden; // Bodentyp laut Bodenuebersichtskarte
   final DateTime updatedAt;
 
   const Stand({
@@ -160,6 +161,7 @@ class Stand {
     this.struktur = '',
     this.zustand = '',
     this.bemerkungen = '',
+    this.boden = '',
     required this.updatedAt,
   });
 
@@ -171,6 +173,7 @@ class Stand {
         'struktur': struktur,
         'zustand': zustand,
         'bemerkungen': bemerkungen,
+        'boden': boden,
         'updated_at': updatedAt.toIso8601String(),
       };
 
@@ -182,6 +185,7 @@ class Stand {
         struktur: (m['struktur'] as String?) ?? '',
         zustand: (m['zustand'] as String?) ?? '',
         bemerkungen: (m['bemerkungen'] as String?) ?? '',
+        boden: (m['boden'] as String?) ?? '',
         updatedAt: DateTime.parse(m['updated_at'] as String),
       );
 }
