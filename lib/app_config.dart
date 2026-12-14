@@ -76,9 +76,31 @@ const WmsServiceDef kAccuracyService = WmsServiceDef(
   overlay: true,
 );
 
+const WmsServiceDef kShadeService = WmsServiceDef(
+  id: 'shade',
+  title: 'Schummerung (Geländerelief)',
+  capabilitiesUrl:
+      '$_geoportal?layer_id=49358&withChilds=1&REQUEST=GetCapabilities&VERSION=1.1.1&SERVICE=WMS',
+  overlay: true,
+);
+
+const WmsServiceDef kFloodService = WmsServiceDef(
+  id: 'flood',
+  title: 'Sturzflutgefahrenkarte',
+  capabilitiesUrl:
+      'https://geodienste-wasser.rlp-umwelt.de/maps/visdom/wms?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetCapabilities',
+  overlay: true,
+);
+
+const String kFloodAttribution =
+    'Sturzflutgefahrenkarten: Landesamt für Umwelt Rheinland-Pfalz (Wasserportal), '
+    'simulierte Szenarien, Hinweiskarte';
+
 const List<WmsServiceDef> kServiceDefs = [
   kTopoService,
   kAerialService,
   kFlurService,
   kAccuracyService,
+  kShadeService,
+  kFloodService,
 ];
