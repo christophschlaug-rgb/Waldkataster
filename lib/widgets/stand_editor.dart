@@ -66,6 +66,7 @@ class _StandEditorState extends State<StandEditor> {
   final _misch = TextEditingController();
   final _alter = TextEditingController();
   final _bemerkung = TextEditingController();
+  final _boden = TextEditingController();
   String? _error;
 
   @override
@@ -79,6 +80,7 @@ class _StandEditorState extends State<StandEditor> {
     _misch.dispose();
     _alter.dispose();
     _bemerkung.dispose();
+    _boden.dispose();
     super.dispose();
   }
 
@@ -94,6 +96,7 @@ class _StandEditorState extends State<StandEditor> {
           _misch.text = s.mischbaumarten;
           _alter.text = s.alter;
           _bemerkung.text = s.bemerkungen;
+          _boden.text = s.boden;
         }
         _loaded = true;
       });
@@ -117,6 +120,7 @@ class _StandEditorState extends State<StandEditor> {
           struktur: _struktur,
           zustand: _zustand,
           bemerkungen: _bemerkung.text.trim(),
+          boden: _boden.text.trim(),
           updatedAt: DateTime.now(),
         ),
       );
@@ -177,6 +181,14 @@ class _StandEditorState extends State<StandEditor> {
           value: _zustand,
           options: kBestandZustand,
           onChanged: (v) => setState(() => _zustand = v),
+        ),
+        const SizedBox(height: 12),
+        TextField(
+          controller: _boden,
+          decoration: const InputDecoration(
+            labelText: 'Bodentyp (Bodenübersichtskarte)',
+            border: OutlineInputBorder(),
+          ),
         ),
         const SizedBox(height: 12),
         TextField(
