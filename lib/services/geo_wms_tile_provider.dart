@@ -9,7 +9,7 @@ import 'package:http/http.dart' as http;
 /// (bei Kachelgroessen bis wenige Kilometer) auf die Kachel der Karte.
 class GeoWmsTileProvider extends NetworkTileProvider {
   GeoWmsTileProvider({
-    required http.Client client,
+    required http.BaseClient client,
     required this.baseUrl,
     required this.layers,
     required this.format,
