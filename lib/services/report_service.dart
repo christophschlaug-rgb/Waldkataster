@@ -98,6 +98,7 @@ class ReportService {
         if (stand.alter.isNotEmpty) 'Alter: ${stand.alter}',
         if (stand.struktur.isNotEmpty) 'Bestandsstruktur: ${stand.struktur}',
         if (stand.zustand.isNotEmpty) 'Zustand: ${stand.zustand}',
+        if (stand.boden.isNotEmpty) 'Boden: ${stand.boden}',
         if (stand.bemerkungen.isNotEmpty) 'Bemerkungen: ${stand.bemerkungen}',
       ];
       if (lines.isNotEmpty) {

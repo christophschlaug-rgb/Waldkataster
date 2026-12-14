@@ -13,6 +13,10 @@ class MapSettings {
   bool pointsOn;
   bool parcelLabels;
   bool boundaryInfo;
+  bool shadeOn;
+  double shadeOpacity;
+  bool floodOn;
+  double floodOpacity;
   bool hintSeen;
 
   /// Gewaehlte Ebenen der Flurkarte; null = Standardauswahl der App.
@@ -20,6 +24,9 @@ class MapSettings {
 
   /// Gewaehlte Ebenen des Luftbilds; null = Standardauswahl der App.
   List<String>? aerialLayers;
+
+  /// Gewaehlte Ebenen der Sturzflutkarte; null = Standardauswahl.
+  List<String>? floodLayers;
 
   /// Ausgeblendete Arten (Schluessel siehe Ansicht), z. B. 'jagd', 'shape:weg'.
   final Set<String> hidden;
@@ -34,9 +41,14 @@ class MapSettings {
     this.pointsOn = true,
     this.parcelLabels = false,
     this.boundaryInfo = true,
+    this.shadeOn = false,
+    this.shadeOpacity = 0.5,
+    this.floodOn = false,
+    this.floodOpacity = 0.6,
     this.hintSeen = false,
     this.flurLayers,
     this.aerialLayers,
+    this.floodLayers,
     Set<String>? hidden,
   }) : hidden = hidden ?? <String>{};
 
@@ -52,6 +64,11 @@ class MapSettings {
       pointsOn: p.getBool('pointsOn') ?? true,
       parcelLabels: p.getBool('parcelLabels') ?? false,
       boundaryInfo: p.getBool('boundaryInfo') ?? true,
+      shadeOn: p.getBool('shadeOn') ?? false,
+      shadeOpacity: p.getDouble('shadeOpacity') ?? 0.5,
+      floodOn: p.getBool('floodOn') ?? false,
+      floodOpacity: p.getDouble('floodOpacity') ?? 0.6,
+      floodLayers: p.getStringList('floodLayers'),
       hintSeen: p.getBool('hintSeen') ?? false,
       flurLayers: p.getStringList('flurLayers'),
       aerialLayers: p.getStringList('aerialLayers'),
@@ -70,6 +87,16 @@ class MapSettings {
     await p.setBool('pointsOn', pointsOn);
     await p.setBool('parcelLabels', parcelLabels);
     await p.setBool('boundaryInfo', boundaryInfo);
+    await p.setBool('shadeOn', shadeOn);
+    await p.setDouble('shadeOpacity', shadeOpacity);
+    await p.setBool('floodOn', floodOn);
+    await p.setDouble('floodOpacity', floodOpacity);
+    final flood = floodLayers;
+    if (flood == null) {
+      await p.remove('floodLayers');
+    } else {
+      await p.setStringList('floodLayers', flood);
+    }
     await p.setBool('hintSeen', hintSeen);
     final layers = flurLayers;
     if (layers == null) {

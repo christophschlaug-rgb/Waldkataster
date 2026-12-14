@@ -96,6 +96,12 @@ class SoilService {
   /// Aus den Angaben einen lesbaren Text bilden (Bodentyp, Bodenform ...).
   static String? _describe(Map<String, dynamic> props) {
     final flat = _flatten(props);
+    // Bodengrosslandschaft (Text): das ist die brauchbare Angabe
+    for (final e in flat.entries) {
+      if (_norm(e.key) == 'genleg1_t' && e.value != null && '${e.value}'.trim().isNotEmpty) {
+        return '${e.value}'.trim();
+      }
+    }
     const wanted = [
       'bodentyp',
       'bodenform',

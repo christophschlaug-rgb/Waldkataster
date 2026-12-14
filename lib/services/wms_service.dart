@@ -51,6 +51,10 @@ class WmsCapabilities {
   /// Die Karte arbeitet in Web-Mercator (EPSG:3857).
   bool get supportsWebMercator => srs.contains('EPSG:3857');
 
+  /// Dienste ohne Web-Mercator, aber mit EPSG:4326, werden ueber eine eigene
+  /// Kachel-Adresse angefragt (siehe GeoWmsTileProvider).
+  bool get supportsGeographic => srs.contains('EPSG:4326');
+
   /// Ab welcher Zoomstufe die gewaehlten Ebenen Bilder liefern. Darunter
   /// waeren die Kacheln leer bzw. weiss, weil der Dienst dort keine Daten
   /// zeigt. 0 = keine Einschraenkung bekannt.
@@ -94,14 +98,18 @@ class WmsService {
     this.fromCache = false,
   });
 
-  bool get usable => caps != null && caps!.supportsWebMercator;
+  bool get usable =>
+      caps != null && (caps!.supportsWebMercator || caps!.supportsGeographic);
+
+  bool get geoRequest =>
+      caps != null && !caps!.supportsWebMercator && caps!.supportsGeographic;
 
   double minZoomFor(List<String> names) => caps?.minZoomFor(names) ?? 0;
 
   String get problem {
     if (caps == null) return error ?? 'Dienstbeschreibung nicht lesbar';
-    if (!caps!.supportsWebMercator) {
-      return 'Der Dienst bietet kein Web-Mercator (EPSG:3857). '
+    if (!usable) {
+      return 'Der Dienst bietet weder Web-Mercator (EPSG:3857) noch EPSG:4326. '
           'Verfügbar: ${caps!.srs.join(', ')}';
     }
     return '';
@@ -355,6 +363,21 @@ class WmsCatalog {
         final pick = rgb.isNotEmpty ? rgb : leaves;
         return pick.map((l) => l.name).toList();
       }
+    }
+
+    if (svc.def.id == 'flood') {
+      // Standard: Wassertiefe beim Starkregen-Szenario SRI 10 (1 Stunde)
+      String low(WmsLayerInfo l) => '${l.name} ${l.title}'.toLowerCase();
+      final leaves = <WmsLayerInfo>[];
+      for (var i = 0; i < all.length; i++) {
+        final isLeaf = i == all.length - 1 || all[i + 1].depth <= all[i].depth;
+        if (isLeaf) leaves.add(all[i]);
+      }
+      for (final key in const ['sri10_1h_waterdepth', 'waterdepth']) {
+        final hit = leaves.where((l) => low(l).contains(key)).toList();
+        if (hit.isNotEmpty) return [hit.first.name];
+      }
+      if (leaves.isNotEmpty) return [leaves.first.name];
     }
 
     if (svc.def.id == 'flur') {
