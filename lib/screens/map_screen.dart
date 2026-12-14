@@ -28,6 +28,7 @@ import 'parcel_screen.dart';
 import 'shape_screen.dart';
 import 'view_screen.dart';
 import '../services/backup_service.dart';
+import '../services/geo_wms_tile_provider.dart';
 import '../services/native_bridge.dart';
 import '../services/report_service.dart';
 import '../services/soil_service.dart';
@@ -108,6 +109,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   DateTime _lastRotate = DateTime.fromMillisecondsSinceEpoch(0);
 
   final Map<String, int> _tileErrors = {};
+  final Map<String, GeoWmsTileProvider> _geoProviders = {};
   String? _lastTileError;
 
   // Punkte
@@ -840,6 +842,46 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     );
   }
 
+  /// Nutzung, Lage und Bodentyp aus dem Kataster in die Bestandsaufnahme
+  /// uebernehmen (ohne vorhandene Eintraege zu ueberschreiben).
+  Future<void> _applyCadastreToStand(
+    String ownerId,
+    FlurstueckHit hit,
+    SoilResult soil,
+  ) async {
+    final notes = <String>[
+      if (hit.nutzung != null) 'Nutzung laut Kataster: ${hit.nutzung}',
+      if (hit.lage != null) 'Lage: ${hit.lage}',
+    ];
+    final boden = soil.text ?? '';
+    if (notes.isEmpty && boden.isEmpty) return;
+    final existing = await DbService.instance.stand(ownerId);
+    if (existing == null) {
+      await DbService.instance.upsertStand(
+        Stand(
+          ownerId: ownerId,
+          boden: boden,
+          bemerkungen: notes.join('\n'),
+          updatedAt: DateTime.now(),
+        ),
+      );
+    } else if (boden.isNotEmpty && existing.boden.isEmpty) {
+      await DbService.instance.upsertStand(
+        Stand(
+          ownerId: ownerId,
+          hauptbaumart: existing.hauptbaumart,
+          mischbaumarten: existing.mischbaumarten,
+          alter: existing.alter,
+          struktur: existing.struktur,
+          zustand: existing.zustand,
+          bemerkungen: existing.bemerkungen,
+          boden: boden,
+          updatedAt: DateTime.now(),
+        ),
+      );
+    }
+  }
+
   /// Auswahlmodus: Flurstueck an der angetippten Stelle laden und als
   /// eigene Parzelle speichern (oder einer vorhandenen Parzelle neu zuordnen).
   Future<void> _pickParcelAt(LatLng at) async {
@@ -894,7 +936,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                 'Flurstück: ${hit.label}\nFläche: ${formatArea(hit.area)}'
                 '${hit.lage != null ? '\nLage: ${hit.lage}' : ''}'
                 '${hit.nutzung != null ? '\nNutzung laut Kataster: ${hit.nutzung}' : ''}'
-                '${soil.text != null ? '\nBoden (BK50): ${soil.text}' : (soil.props.isNotEmpty ? '\nBoden (Rohdaten): ${soil.props.entries.take(6).map((e) => '${e.key}: ${e.value}').join('; ')}' : (soil.error != null ? '\nBoden: ${soil.error}' : ''))}',
+                '${soil.text != null ? '\nBoden: ${soil.text}' : ''}',
               ),
               const SizedBox(height: 12),
               if (target == null)
@@ -959,26 +1001,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
             updatedAt: DateTime.now(),
           ),
         );
-        // Fehlt noch eine Bestandsaufnahme, Nutzung und Lage daraus uebernehmen
-        final notes = <String>[
-          if (hit.nutzung != null) 'Nutzung laut Kataster: ${hit.nutzung}',
-          if (hit.lage != null) 'Lage: ${hit.lage}',
-          if (soil.text != null)
-            'Boden (Bodenübersichtskarte 1:50.000, LGB-RLP): ${soil.text}',
-        ];
-        if (notes.isNotEmpty) {
-          final ownerId = 'p:${target.id}';
-          final existing = await DbService.instance.stand(ownerId);
-          if (existing == null) {
-            await DbService.instance.upsertStand(
-              Stand(
-                ownerId: ownerId,
-                bemerkungen: notes.join('\n'),
-                updatedAt: DateTime.now(),
-              ),
-            );
-          }
-        }
+        await _applyCadastreToStand('p:${target.id}', hit, soil);
         setState(() {
           _repickId = null;
           _pickMode = false;
@@ -998,26 +1021,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
             updatedAt: DateTime.now(),
           ),
         );
-        // Nutzung und Lage aus dem Kataster in die Bestandsaufnahme uebernehmen
-        final notes = <String>[
-          if (hit.nutzung != null) 'Nutzung laut Kataster: ${hit.nutzung}',
-          if (hit.lage != null) 'Lage: ${hit.lage}',
-          if (soil.text != null)
-            'Boden (Bodenübersichtskarte 1:50.000, LGB-RLP): ${soil.text}',
-        ];
-        if (notes.isNotEmpty) {
-          final ownerId = 'p:f:${hit.id}';
-          final existing = await DbService.instance.stand(ownerId);
-          if (existing == null) {
-            await DbService.instance.upsertStand(
-              Stand(
-                ownerId: ownerId,
-                bemerkungen: notes.join('\n'),
-                updatedAt: DateTime.now(),
-              ),
-            );
-          }
-        }
+        await _applyCadastreToStand('p:f:${hit.id}', hit, soil);
         await _reloadForest();
         _snack('Parzelle "$answer" gespeichert');
       }
@@ -1845,6 +1849,25 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
 
   // ------------------------------------------------------------- Karte
 
+  GeoWmsTileProvider? _geoProviderFor(
+    WmsService svc,
+    List<String> names,
+    String format,
+  ) {
+    final client = _client;
+    if (client == null) return null;
+    final key = '${svc.def.id}|${names.join(',')}|$format';
+    return _geoProviders.putIfAbsent(
+      key,
+      () => GeoWmsTileProvider(
+        client: client,
+        baseUrl: svc.caps!.getMapUrl,
+        layers: names,
+        format: format,
+      ),
+    );
+  }
+
   TileLayer? _wmsLayer(
     WmsService? svc, {
     required bool transparent,
@@ -1858,19 +1881,26 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     final names = layerNames ?? WmsCatalog.defaultLayers(svc);
     if (names.isEmpty) return null;
 
+    final format = caps.pickFormat(
+      transparent: transparent,
+      preferJpeg: svc.def.preferJpeg,
+    );
+    final geo = svc.geoRequest;
+    final geoProvider = geo ? _geoProviderFor(svc, names, format) : null;
+
     return TileLayer(
       key: ValueKey('${svc.def.id}:${names.join('|')}:$minZoom:$maxZoom'),
-      wmsOptions: WMSTileLayerOptions(
-        baseUrl: caps.getMapUrl,
-        layers: names,
-        format: caps.pickFormat(
-          transparent: transparent,
-          preferJpeg: svc.def.preferJpeg,
-        ),
-        transparent: transparent,
-        version: '1.1.1',
-      ),
-      tileProvider: _provider,
+      urlTemplate: geo ? 'https://wms.invalid/{z}/{x}/{y}' : null,
+      wmsOptions: geo
+          ? null
+          : WMSTileLayerOptions(
+              baseUrl: caps.getMapUrl,
+              layers: names,
+              format: format,
+              transparent: transparent,
+              version: '1.1.1',
+            ),
+      tileProvider: geo ? geoProvider : _provider,
       userAgentPackageName: kAppPackage,
       minZoom: minZoom,
       maxZoom: maxZoom,
@@ -1916,6 +1946,32 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
         minZoom: aerialMin,
       );
       if (aerial != null) layers.add(aerial);
+    }
+
+    if (s.shadeOn) {
+      final shadeSvc = _services['shade'];
+      final names =
+          shadeSvc == null ? <String>[] : WmsCatalog.defaultLayers(shadeSvc);
+      final shade = _wmsLayer(
+        shadeSvc,
+        transparent: true,
+        opacity: s.shadeOpacity,
+        minZoom: shadeSvc == null ? 0 : shadeSvc.minZoomFor(names),
+      );
+      if (shade != null) layers.add(shade);
+    }
+    if (s.floodOn) {
+      final floodSvc = _services['flood'];
+      final names = s.floodLayers ??
+          (floodSvc == null ? <String>[] : WmsCatalog.defaultLayers(floodSvc));
+      final flood = _wmsLayer(
+        floodSvc,
+        transparent: true,
+        opacity: s.floodOpacity,
+        layerNames: s.floodLayers,
+        minZoom: floodSvc == null ? 0 : floodSvc.minZoomFor(names),
+      );
+      if (flood != null) layers.add(flood);
     }
 
     if (s.flurOn) {
@@ -2283,6 +2339,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       _settings.base == BaseMap.topo ? kTopoService : kAerialService,
       if (_settings.flurOn) kFlurService,
       if (_settings.gstOn) kAccuracyService,
+      if (_settings.shadeOn) kShadeService,
+      if (_settings.floodOn) kFloodService,
     ];
     final missing = needed
         .where((d) => _services[d.id]?.usable != true)
@@ -2485,7 +2543,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
             color: const Color.fromARGB(210, 255, 255, 255),
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
             child: Text(
-              attributionText(),
+              _attributionLine(),
               style: const TextStyle(fontSize: 10, color: Colors.black87),
             ),
           ),
@@ -2601,6 +2659,9 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   }
 
   bool _vis(String key) => !_settings.hidden.contains(key);
+
+  String _attributionLine() =>
+      _settings.floodOn ? '${attributionText()} | $kFloodAttribution' : attributionText();
 
   /// Automatische Sicherung: hoechstens taeglich, nur im WLAN, nur bei
   /// Aenderungen (Entscheidung trifft der Sicherungsdienst).
@@ -2721,6 +2782,39 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     );
   }
 
+  List<Widget> _floodLayerTiles(StateSetter setSheet) {
+    final svc = _services['flood'];
+    if (svc == null || !svc.usable) {
+      return [const ListTile(title: Text('Sturzflutkarte derzeit nicht verfügbar'))];
+    }
+    final current =
+        (_settings.floodLayers ?? WmsCatalog.defaultLayers(svc)).toSet();
+    return [
+      for (final l in svc.caps!.layers)
+        CheckboxListTile(
+          dense: true,
+          contentPadding: EdgeInsets.only(left: 16.0 + 12 * l.depth, right: 8),
+          title: Text(l.title),
+          subtitle: Text(l.name, style: const TextStyle(fontSize: 11)),
+          value: current.contains(l.name),
+          onChanged: (v) {
+            final next =
+                (_settings.floodLayers ?? WmsCatalog.defaultLayers(svc)).toSet();
+            if (v == true) {
+              next.add(l.name);
+            } else {
+              next.remove(l.name);
+            }
+            _change(setSheet, () => _settings.floodLayers = next.toList());
+          },
+        ),
+      TextButton(
+        onPressed: () => _change(setSheet, () => _settings.floodLayers = null),
+        child: const Text('Standardauswahl wiederherstellen'),
+      ),
+    ];
+  }
+
   List<Widget> _aerialLayerTiles(StateSetter setSheet) {
     final svc = _services['dop'];
     if (svc == null || !svc.usable) {
@@ -2828,6 +2922,61 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
               tilePadding: EdgeInsets.zero,
               title: const Text('Ebenen der Flurkarte'),
               children: _flurLayerTiles(setSheet),
+            ),
+          ],
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Schummerung (Geländerelief)'),
+            subtitle: const Text('Hänge und Senken als Schattierung'),
+            value: s.shadeOn,
+            onChanged: (v) => _change(setSheet, () => _settings.shadeOn = v),
+          ),
+          if (s.shadeOn)
+            Row(
+              children: [
+                const Text('Deckkraft'),
+                Expanded(
+                  child: Slider(
+                    value: s.shadeOpacity,
+                    min: 0.2,
+                    max: 1.0,
+                    divisions: 8,
+                    label: '${(s.shadeOpacity * 100).round()} %',
+                    onChanged: (v) =>
+                        _change(setSheet, () => _settings.shadeOpacity = v),
+                  ),
+                ),
+              ],
+            ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Sturzflutgefahr (Wasserabfluss)'),
+            subtitle: const Text('Simulierte Starkregen-Szenarien des Landes, Hinweiskarte'),
+            value: s.floodOn,
+            onChanged: (v) => _change(setSheet, () => _settings.floodOn = v),
+          ),
+          if (s.floodOn) ...[
+            Row(
+              children: [
+                const Text('Deckkraft'),
+                Expanded(
+                  child: Slider(
+                    value: s.floodOpacity,
+                    min: 0.2,
+                    max: 1.0,
+                    divisions: 8,
+                    label: '${(s.floodOpacity * 100).round()} %',
+                    onChanged: (v) =>
+                        _change(setSheet, () => _settings.floodOpacity = v),
+                  ),
+                ),
+              ],
+            ),
+            ExpansionTile(
+              tilePadding: EdgeInsets.zero,
+              title: const Text('Szenario und Darstellung'),
+              subtitle: const Text('Wassertiefe, Fließrichtung, Fließgeschwindigkeit'),
+              children: _floodLayerTiles(setSheet),
             ),
           ],
           SwitchListTile(

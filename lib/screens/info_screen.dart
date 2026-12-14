@@ -111,7 +111,9 @@ class _InfoScreenState extends State<InfoScreen> {
             children: [
               Padding(
                 padding: const EdgeInsets.only(bottom: 12),
-                child: Text('${attributionText()}\n\n$kSoilAttribution'),
+                child: Text(
+                  '${attributionText()}\n\n$kSoilAttribution\n\n$kFloodAttribution',
+                ),
               ),
             ],
           ),
