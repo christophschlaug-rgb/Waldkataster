@@ -32,6 +32,7 @@ import '../services/geo_wms_tile_provider.dart';
 import '../services/native_bridge.dart';
 import '../services/report_service.dart';
 import '../services/soil_service.dart';
+import '../services/wms_test.dart';
 import 'backup_screen.dart';
 import 'info_screen.dart';
 import '../services/db_service.dart';
@@ -1932,33 +1933,50 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       );
     }
 
-    // Die Karte RP liegt immer darunter: Wo das Luftbild noch laedt oder keine
-    // Bilder liefert, bleibt so die Karte sichtbar statt einer weissen Flaeche.
-    final topo = _wmsLayer(_services['topo'], transparent: false, opacity: 1);
-    if (topo != null) layers.add(topo);
+    // Schummerung (Relief): liegt als deckende Ebene UNTER der Hintergrundkarte,
+    // die je nach Reliefstaerke teiltransparent darueber liegt. So bleibt das
+    // Relief auch im Wald gut sichtbar.
+    final shadeSvc = s.shadeOn ? _services['shade'] : null;
+    TileLayer? shade;
+    if (shadeSvc != null) {
+      final shadeNames = WmsCatalog.defaultLayers(shadeSvc);
+      shade = _wmsLayer(
+        shadeSvc,
+        transparent: false,
+        opacity: 1,
+        minZoom: shadeSvc.minZoomFor(shadeNames),
+      );
+    }
+    final baseOpacity = shade != null ? 1.0 - 0.6 * s.shadeOpacity : 1.0;
+    final topoSvc = _services['topo'];
+
+    if (shade == null) {
+      // Die Karte RP liegt immer darunter: Wo das Luftbild noch laedt oder keine
+      // Bilder liefert, bleibt so die Karte sichtbar statt einer weissen Flaeche.
+      final topo = _wmsLayer(topoSvc, transparent: false, opacity: 1);
+      if (topo != null) layers.add(topo);
+    } else {
+      layers.add(shade);
+      if (!(aerialWanted && aerialMin == 0)) {
+        final topo = _wmsLayer(
+          topoSvc,
+          transparent: false,
+          opacity: baseOpacity,
+          maxZoom: (aerialWanted && aerialMin > 0) ? aerialMin - 0.01 : 22,
+        );
+        if (topo != null) layers.add(topo);
+      }
+    }
 
     if (aerialWanted) {
       final aerial = _wmsLayer(
         aerialSvc,
         transparent: false,
-        opacity: 1,
+        opacity: baseOpacity,
         layerNames: s.aerialLayers,
         minZoom: aerialMin,
       );
       if (aerial != null) layers.add(aerial);
-    }
-
-    if (s.shadeOn) {
-      final shadeSvc = _services['shade'];
-      final names =
-          shadeSvc == null ? <String>[] : WmsCatalog.defaultLayers(shadeSvc);
-      final shade = _wmsLayer(
-        shadeSvc,
-        transparent: true,
-        opacity: s.shadeOpacity,
-        minZoom: shadeSvc == null ? 0 : shadeSvc.minZoomFor(names),
-      );
-      if (shade != null) layers.add(shade);
     }
     if (s.floodOn) {
       final floodSvc = _services['flood'];
@@ -2660,6 +2678,30 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
 
   bool _vis(String key) => !_settings.hidden.contains(key);
 
+  List<String> _layerNamesFor(WmsService svc) {
+    switch (svc.def.id) {
+      case 'flur':
+        return _settings.flurLayers ?? WmsCatalog.defaultLayers(svc);
+      case 'dop':
+        return _settings.aerialLayers ?? WmsCatalog.defaultLayers(svc);
+      case 'flood':
+        return _settings.floodLayers ?? WmsCatalog.defaultLayers(svc);
+      default:
+        return WmsCatalog.defaultLayers(svc);
+    }
+  }
+
+  /// Testabruf einer Kachel an der aktuellen Kartenmitte (Seite "Dienste prüfen").
+  Future<String> _testService(WmsService svc) {
+    final c = _mapReady ? _map.camera.center : const LatLng(50.0, 7.4);
+    return testWmsTile(
+      svc: svc,
+      layers: _layerNamesFor(svc),
+      lat: c.latitude,
+      lon: c.longitude,
+    );
+  }
+
   String _attributionLine() =>
       _settings.floodOn ? '${attributionText()} | $kFloodAttribution' : attributionText();
 
@@ -2927,14 +2969,14 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
             title: const Text('Schummerung (Geländerelief)'),
-            subtitle: const Text('Hänge und Senken als Schattierung'),
+            subtitle: const Text('Hänge und Senken; die Hintergrundkarte wird teiltransparent'),
             value: s.shadeOn,
             onChanged: (v) => _change(setSheet, () => _settings.shadeOn = v),
           ),
           if (s.shadeOn)
             Row(
               children: [
-                const Text('Deckkraft'),
+                const Text('Reliefstärke'),
                 Expanded(
                   child: Slider(
                     value: s.shadeOpacity,
@@ -3118,6 +3160,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
           services: _services,
           tileErrors: Map<String, int>.of(_tileErrors),
           lastTileError: _lastTileError,
+          onTest: _testService,
           extraLines: [
             'Grenzpunkte (OGC API): ${_pointsDiag ?? 'noch nicht abgefragt (ab Zoomstufe ${kPointsMinZoom.round()})'}',
             if (_dbError != null) 'Punktspeicher: $_dbError',

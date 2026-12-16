@@ -10,6 +10,7 @@ class DiagnosticsScreen extends StatelessWidget {
   final Map<String, int> tileErrors;
   final String? lastTileError;
   final List<String> extraLines;
+  final Future<String> Function(WmsService svc)? onTest;
 
   const DiagnosticsScreen({
     super.key,
@@ -17,6 +18,7 @@ class DiagnosticsScreen extends StatelessWidget {
     required this.tileErrors,
     required this.lastTileError,
     this.extraLines = const [],
+    this.onTest,
   });
 
   String _details(WmsService s) {
@@ -73,6 +75,33 @@ class DiagnosticsScreen extends StatelessWidget {
                       : Colors.red,
                 ),
                 title: Text(def.title),
+                trailing: (services[def.id]?.usable == true && onTest != null)
+                    ? TextButton(
+                        onPressed: () async {
+                          final result = await onTest!(services[def.id]!);
+                          if (!context.mounted) return;
+                          await showDialog<void>(
+                            context: context,
+                            builder: (ctx) => AlertDialog(
+                              title: Text('Test: ${def.title}'),
+                              content: SingleChildScrollView(
+                                child: SelectableText(
+                                  result,
+                                  style: const TextStyle(fontSize: 12),
+                                ),
+                              ),
+                              actions: [
+                                TextButton(
+                                  onPressed: () => Navigator.pop(ctx),
+                                  child: const Text('Schließen'),
+                                ),
+                              ],
+                            ),
+                          );
+                        },
+                        child: const Text('Test'),
+                      )
+                    : null,
                 subtitle: Text(
                   services[def.id] == null
                       ? 'Noch nicht geladen'
