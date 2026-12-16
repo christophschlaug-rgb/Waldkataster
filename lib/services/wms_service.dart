@@ -365,6 +365,20 @@ class WmsCatalog {
       }
     }
 
+    if (svc.def.id == 'shade') {
+      // Nur die Schummerung selbst, nicht die Metadaten-Ebene des Dienstes
+      const bad = ['meta', 'info', 'grenz', 'label', 'text', 'raster', 'kachel'];
+      final picked = <String>[];
+      for (var i = 0; i < all.length; i++) {
+        final isLeaf = i == all.length - 1 || all[i + 1].depth <= all[i].depth;
+        if (!isLeaf) continue;
+        final t = '${all[i].name} ${all[i].title}'.toLowerCase();
+        if (bad.any(t.contains)) continue;
+        picked.add(all[i].name);
+      }
+      if (picked.isNotEmpty) return picked;
+    }
+
     if (svc.def.id == 'flood') {
       // Standard: Wassertiefe beim Starkregen-Szenario SRI 10 (1 Stunde)
       String low(WmsLayerInfo l) => '${l.name} ${l.title}'.toLowerCase();
