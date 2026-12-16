@@ -178,3 +178,11 @@ fehlt, hilft die Seite "Dienste prüfen" (Menü Ebenen → Dienste prüfen).
 - Schummerung (Geländerelief) als zuschaltbare Ebene mit einstellbarer Deckkraft
 - Sturzflutgefahrenkarte des Landes (Wassertiefe, Fließrichtung,
   Fließgeschwindigkeit; Szenarien wählbar) als zuschaltbare Ebene
+
+### Version 2.1.1
+
+- Schummerung wirkungsvoller: Sie liegt jetzt als deckende Ebene unter der
+  (teiltransparenten) Hintergrundkarte, einstellbar über "Reliefstärke"; die
+  Metadaten-Ebene des Dienstes wird nicht mehr mit angefordert
+- "Dienste prüfen": Knopf "Test" je Dienst ruft eine Kachel an der aktuellen
+  Kartenmitte ab und zeigt Antwort und Abfrage (Fehlersuche)
