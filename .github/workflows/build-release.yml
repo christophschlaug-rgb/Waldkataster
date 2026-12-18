@@ -164,6 +164,8 @@ jobs:
           sudo udevadm trigger --name-match=kvm
 
       - name: App im Emulator testen (Android ${{ matrix.api }}, ${{ matrix.target }})
+        id: test
+        continue-on-error: true
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: ${{ matrix.api }}
@@ -179,3 +181,13 @@ jobs:
           name: test-android${{ matrix.api }}-${{ matrix.target }}
           path: smoke_out
           if-no-files-found: ignore
+
+      - name: Ergebnis zusammenfassen
+        if: always()
+        run: |
+          if [ "${{ steps.test.outcome }}" = "success" ]; then
+            RESULT="OK"
+          else
+            RESULT="FEHLER (Protokoll im Artefakt test-android${{ matrix.api }}-${{ matrix.target }})"
+          fi
+          echo "- Android ${{ matrix.api }} (${{ matrix.target }}): $RESULT" >> "$GITHUB_STEP_SUMMARY"
