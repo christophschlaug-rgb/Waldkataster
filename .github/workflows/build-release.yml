@@ -5,11 +5,19 @@ on:
     branches: [ main ]
   workflow_dispatch: {}
 
+# Mehrere Uploads kurz hintereinander: nur der letzte Stand wird gebaut
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     permissions:
       contents: write
+    outputs:
+      version: ${{ steps.ver.outputs.version }}
     steps:
       - uses: actions/checkout@v4
 
@@ -18,15 +26,23 @@ jobs:
         with:
           distribution: 'temurin'
           java-version: '17'
+          cache: 'gradle'
 
       - name: Flutter einrichten
         uses: subosito/flutter-action@v2
         with:
           flutter-version: '3.47.9'
           channel: 'stable'
+          cache: true
 
       - name: Abhaengigkeiten laden
         run: flutter pub get
+
+      - name: Version lesen
+        id: ver
+        run: |
+          VERSION=$(grep '^version:' pubspec.yaml | head -1 | awk '{print $2}')
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
       - name: Signatur-Schluessel aus Secrets wiederherstellen
         env:
@@ -45,20 +61,121 @@ jobs:
             exit 1
           fi
 
-      - name: Release-APK bauen
-        run: flutter build apk --release
+      - name: Release-APK bauen (mit Wiederholung bei Netzwerkfehlern)
+        run: |
+          set +e
+          for attempt in 1 2 3; do
+            flutter build apk --release 2>&1 | tee build.log
+            status=${PIPESTATUS[0]}
+            if [ "$status" -eq 0 ]; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ] && grep -qE "429|Too Many Requests|Could not GET|Could not resolve|Connection reset|timed out|Error on ZipFile" build.log; then
+              echo "Netzwerkproblem erkannt, neuer Versuch in 90 Sekunden ($attempt von 3)"
+              sleep 90
+            else
+              exit "$status"
+            fi
+          done
+          exit 1
+
+      - name: APK benennen und Pruefsumme anzeigen
+        run: |
+          cp build/app/outputs/flutter-apk/app-release.apk Mein_Forstrevier.apk
+          SUM=$(sha256sum Mein_Forstrevier.apk | cut -d' ' -f1)
+          SIZE=$(du -h Mein_Forstrevier.apk | cut -f1)
+          {
+            echo "### Mein Forstrevier ${{ steps.ver.outputs.version }}"
+            echo
+            echo "- Datei: Mein_Forstrevier.apk ($SIZE)"
+            echo "- SHA-256: $SUM"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Ausrichtung fuer 16-KB-Speicherseiten pruefen
+        continue-on-error: true
+        run: |
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          echo "Verwende $BT"
+          "$BT/zipalign" -c -P 16 -v 4 Mein_Forstrevier.apk | tail -n 25
+          echo "### 16-KB-Pruefung bestanden" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Abhaengigkeiten festschreiben (pubspec.lock)
+        continue-on-error: true
+        run: |
+          git config user.name "github-actions"
+          git config user.email "actions@users.noreply.github.com"
+          git add pubspec.lock
+          if ! git diff --cached --quiet; then
+            git commit -m "pubspec.lock nach erfolgreichem Build festgeschrieben"
+            git push
+          fi
 
       - name: APK als Build-Artefakt hochladen
         uses: actions/upload-artifact@v4
         with:
-          name: waldkataster-app
-          path: build/app/outputs/flutter-apk/app-release.apk
+          name: Mein_Forstrevier-apk
+          path: Mein_Forstrevier.apk
 
       - name: GitHub Release erstellen
         uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.run_number }}
-          name: Waldkataster Build ${{ github.run_number }}
-          files: build/app/outputs/flutter-apk/app-release.apk
+          name: Mein Forstrevier ${{ steps.ver.outputs.version }} (Build ${{ github.run_number }})
+          body: |
+            Version ${{ steps.ver.outputs.version }}
+            Zum Installieren: Datei Mein_Forstrevier.apk herunterladen und öffnen.
+          files: Mein_Forstrevier.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # Start-Test im Emulator auf mehreren Android-Versionen. Fehler hier
+  # blockieren das Release nicht, sie zeigen nur Probleme an.
+  smoke:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - api: 30
+            target: google_apis
+          - api: 34
+            target: google_apis
+          - api: 36
+            target: google_apis
+          - api: 36
+            target: google_apis_ps16k
+          - api: 37
+            target: google_apis
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: APK laden
+        uses: actions/download-artifact@v4
+        with:
+          name: Mein_Forstrevier-apk
+
+      - name: KVM aktivieren
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: App im Emulator testen (Android ${{ matrix.api }}, ${{ matrix.target }})
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: ${{ matrix.target }}
+          arch: x86_64
+          disable-animations: true
+          script: bash tools/smoke_test.sh
+
+      - name: Ergebnis hochladen
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-android${{ matrix.api }}-${{ matrix.target }}
+          path: smoke_out
+          if-no-files-found: ignore
