@@ -21,10 +21,18 @@ class TileCachingClient extends http.BaseClient {
   /// darunterliegende Karte sichtbar bleibt.
   static const int _blankJpegLimit = 3500;
 
+  /// Adressen-Anfaenge der Dienste, bei denen kleine JPEG-Kacheln als leer
+  /// gelten (nur Luftbild). Glatte Ebenen wie die Schummerung ergeben auch
+  /// bei gueltigem Inhalt sehr kleine JPEG-Dateien und duerfen nicht
+  /// aussortiert werden.
+  List<String> blankCheckPrefixes = const [];
+
   bool _isBlankJpeg(Uri url, int length) {
+    if (length >= _blankJpegLimit || blankCheckPrefixes.isEmpty) return false;
     final t = url.toString().toLowerCase();
     final jpeg = t.contains('image%2fjpeg') || t.contains('image/jpeg');
-    return jpeg && length < _blankJpegLimit;
+    if (!jpeg) return false;
+    return blankCheckPrefixes.any((p) => t.startsWith(p.toLowerCase()));
   }
 
   http.StreamedResponse _notFound(http.BaseRequest request) {

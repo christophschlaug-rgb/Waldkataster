@@ -67,7 +67,9 @@ class WmsCapabilities {
       if (best == null || z < best) best = z;
     }
     if (best == null || best <= 0) return 0;
-    return best.clamp(8.0, 16.0).toDouble();
+    // Die Karte zeigt bei Zoom z die Kachelstufe round(z). Gueltig ist die
+    // erste ganze Stufe, deren Massstab innerhalb der Grenze liegt.
+    return (best.ceilToDouble() - 0.5).clamp(8.0, 18.0).toDouble();
   }
 
   String pickFormat({required bool transparent, bool preferJpeg = false}) {

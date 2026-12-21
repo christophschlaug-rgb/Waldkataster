@@ -13,6 +13,7 @@ class MapSettings {
   bool pointsOn;
   bool parcelLabels;
   bool boundaryInfo;
+  bool gpsOnly;
   bool shadeOn;
   double shadeOpacity;
   bool floodOn;
@@ -41,8 +42,9 @@ class MapSettings {
     this.pointsOn = true,
     this.parcelLabels = false,
     this.boundaryInfo = true,
+    this.gpsOnly = true,
     this.shadeOn = false,
-    this.shadeOpacity = 0.5,
+    this.shadeOpacity = 0.8,
     this.floodOn = false,
     this.floodOpacity = 0.6,
     this.hintSeen = false,
@@ -64,8 +66,9 @@ class MapSettings {
       pointsOn: p.getBool('pointsOn') ?? true,
       parcelLabels: p.getBool('parcelLabels') ?? false,
       boundaryInfo: p.getBool('boundaryInfo') ?? true,
+      gpsOnly: p.getBool('gpsOnly') ?? true,
       shadeOn: p.getBool('shadeOn') ?? false,
-      shadeOpacity: p.getDouble('shadeOpacity') ?? 0.5,
+      shadeOpacity: p.getDouble('shadeOpacity') ?? 0.8,
       floodOn: p.getBool('floodOn') ?? false,
       floodOpacity: p.getDouble('floodOpacity') ?? 0.6,
       floodLayers: p.getStringList('floodLayers'),
@@ -87,6 +90,7 @@ class MapSettings {
     await p.setBool('pointsOn', pointsOn);
     await p.setBool('parcelLabels', parcelLabels);
     await p.setBool('boundaryInfo', boundaryInfo);
+    await p.setBool('gpsOnly', gpsOnly);
     await p.setBool('shadeOn', shadeOn);
     await p.setDouble('shadeOpacity', shadeOpacity);
     await p.setBool('floodOn', floodOn);
