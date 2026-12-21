@@ -205,3 +205,9 @@ fehlt, hilft die Seite "Dienste prüfen" (Menü Ebenen → Dienste prüfen).
   Bilder liefert, und zeigt darunter die Karte
 - "Dienste prüfen": Kachelstatistik je Dienst und Kachelstufe, Kachelraster
   zum Einblenden (Stufe/Spalte/Zeile), Kachelspeicher leeren
+
+### Version 2.1.4
+
+- Schummerung: Die Schattierungs-Technik (Version 2.1.2/2.1.3) ist wieder
+  entfernt, sie färbte die Karte schwarz. Die Schummerung liegt wieder als
+  Untergrund unter der teiltransparenten Hintergrundkarte (Reliefstärke)
