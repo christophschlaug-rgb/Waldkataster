@@ -1975,39 +1975,52 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       }
     }
 
-    // Die Karte RP liegt immer darunter: Wo das Luftbild noch laedt oder keine
-    // Bilder liefert, bleibt so die Karte sichtbar statt einer weissen Flaeche.
-    final topo = _wmsLayer(_services['topo'], transparent: false, opacity: 1);
-    if (topo != null) layers.add(topo);
+    // Schummerung (Relief): liegt als deckende Ebene UNTER der Hintergrundkarte,
+    // die je nach Reliefstaerke teiltransparent darueber liegt. So bleibt das
+    // Relief auch im Wald sichtbar. Ohne Schummerung liegt die Karte RP immer
+    // unter dem Luftbild (kein weisses Bild, wo das Luftbild fehlt).
+    final shadeSvc = s.shadeOn ? _services['shade'] : null;
+    TileLayer? shade;
+    if (shadeSvc != null) {
+      final shadeNames = WmsCatalog.defaultLayers(shadeSvc);
+      shade = _wmsLayer(
+        shadeSvc,
+        transparent: false,
+        opacity: 1,
+        minZoom: shadeSvc.minZoomFor(shadeNames),
+        maxNativeZoom: 16,
+      );
+    }
+    final baseOpacity = shade != null ? 1.0 - 0.6 * s.shadeOpacity : 1.0;
+    final topoSvc = _services['topo'];
+
+    if (shade == null) {
+      final topo = _wmsLayer(topoSvc, transparent: false, opacity: 1);
+      if (topo != null) layers.add(topo);
+    } else {
+      layers.add(shade);
+      if (!(aerialWanted && aerialMin == 0)) {
+        final topo = _wmsLayer(
+          topoSvc,
+          transparent: false,
+          opacity: baseOpacity,
+          maxZoom: (aerialWanted && aerialMin > 0) ? aerialMin - 0.01 : 22,
+        );
+        if (topo != null) layers.add(topo);
+      }
+    }
 
     if (aerialWanted) {
       final aerial = _wmsLayer(
         aerialSvc,
         transparent: false,
-        opacity: 1,
+        opacity: baseOpacity,
         layerNames: s.aerialLayers,
         minZoom: aerialMin,
       );
       if (aerial != null) layers.add(aerial);
     }
 
-    // Schummerung: nur die Schattenseiten werden als dunkle Schattierung ueber
-    // die Karte gelegt (Helligkeit der Kachel wird zu Deckkraft), so bleibt das
-    // Luftbild klar. Ueber der Kachelstufe 16 wird vergroessert.
-    if (s.shadeOn) {
-      final shadeSvc = _services['shade'];
-      final names =
-          shadeSvc == null ? <String>[] : WmsCatalog.defaultLayers(shadeSvc);
-      final shade = _wmsLayer(
-        shadeSvc,
-        transparent: false,
-        opacity: s.shadeOpacity,
-        minZoom: shadeSvc == null ? 0 : shadeSvc.minZoomFor(names),
-        maxNativeZoom: 16,
-        tileBuilder: _shadowTileBuilder,
-      );
-      if (shade != null) layers.add(shade);
-    }
     if (s.floodOn) {
       final floodSvc = _services['flood'];
       final names = s.floodLayers ??
@@ -2706,23 +2719,6 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     ];
   }
 
-  /// Wandelt die helle Schummerungs-Kachel in eine Schattierung um: Flaches
-  /// Gelaende (Grauwert ca. 180) wird durchsichtig, dunklere Hangseiten werden
-  /// schwarz mit steigender Deckkraft.
-  static const List<double> _shadowMatrix = [
-    0, 0, 0, 0, 0, //
-    0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0,
-    -0.54, -1.06, -0.21, 0, 321,
-  ];
-
-  Widget _shadowTileBuilder(BuildContext context, Widget tileWidget, TileImage tile) {
-    return ColorFiltered(
-      colorFilter: const ColorFilter.matrix(_shadowMatrix),
-      child: tileWidget,
-    );
-  }
-
   /// Startet die Standortabfrage neu (nach Wechsel der Einstellung).
   void _restartSensors() {
     _stopSensors();
@@ -3082,7 +3078,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
             title: const Text('Schummerung (Geländerelief)'),
-            subtitle: const Text('Schattierung der Hänge über der Karte'),
+            subtitle: const Text('Hänge und Senken; die Hintergrundkarte wird teiltransparent'),
             value: s.shadeOn,
             onChanged: (v) => _change(setSheet, () => _settings.shadeOn = v),
           ),
