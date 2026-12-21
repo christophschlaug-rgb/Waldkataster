@@ -184,7 +184,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     _heading.dispose();
     _zoom.dispose();
     _dotZoom.dispose();
-    _client?.close();
+    _client?.shutdown();
     super.dispose();
   }
 
@@ -238,7 +238,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       final client = TileCachingClient(http.Client(), tileDir);
       final services = await _loadServices();
       if (!mounted) {
-        client.close();
+        client.shutdown();
         return;
       }
       client.servicePrefixes = _prefixesOf(services);
@@ -1999,12 +1999,12 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       if (topo != null) layers.add(topo);
     } else {
       layers.add(shade);
-      if (!(aerialWanted && aerialMin == 0)) {
+      {
         final topo = _wmsLayer(
           topoSvc,
           transparent: false,
           opacity: baseOpacity,
-          maxZoom: (aerialWanted && aerialMin > 0) ? aerialMin - 0.01 : 22,
+          maxZoom: aerialWanted ? (aerialMin > 0 ? aerialMin - 0.01 : 14.0) : 22,
         );
         if (topo != null) layers.add(topo);
       }
