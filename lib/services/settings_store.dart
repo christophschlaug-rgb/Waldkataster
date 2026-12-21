@@ -44,7 +44,7 @@ class MapSettings {
     this.boundaryInfo = true,
     this.gpsOnly = true,
     this.shadeOn = false,
-    this.shadeOpacity = 0.8,
+    this.shadeOpacity = 0.5,
     this.floodOn = false,
     this.floodOpacity = 0.6,
     this.hintSeen = false,
@@ -68,7 +68,7 @@ class MapSettings {
       boundaryInfo: p.getBool('boundaryInfo') ?? true,
       gpsOnly: p.getBool('gpsOnly') ?? true,
       shadeOn: p.getBool('shadeOn') ?? false,
-      shadeOpacity: p.getDouble('shadeOpacity') ?? 0.8,
+      shadeOpacity: p.getDouble('shadeStrength') ?? 0.5,
       floodOn: p.getBool('floodOn') ?? false,
       floodOpacity: p.getDouble('floodOpacity') ?? 0.6,
       floodLayers: p.getStringList('floodLayers'),
@@ -92,7 +92,7 @@ class MapSettings {
     await p.setBool('boundaryInfo', boundaryInfo);
     await p.setBool('gpsOnly', gpsOnly);
     await p.setBool('shadeOn', shadeOn);
-    await p.setDouble('shadeOpacity', shadeOpacity);
+    await p.setDouble('shadeStrength', shadeOpacity);
     await p.setBool('floodOn', floodOn);
     await p.setDouble('floodOpacity', floodOpacity);
     final flood = floodLayers;

@@ -271,6 +271,8 @@ class TileCachingClient extends http.BaseClient {
           lastError = null;
           break;
         } catch (e) {
+          final name = '${e.runtimeType}';
+          if (name.contains('Abort')) rethrow;
           lastError = e;
           if (attempt < 3) {
             _record(request.url, (s) => s.retried++);
@@ -322,11 +324,18 @@ class TileCachingClient extends http.BaseClient {
     }
   }
 
+  /// flutter_map schliesst den Kachel-Client, sobald eine Kartenebene entfernt
+  /// oder ausgetauscht wird (zum Beispiel beim Ein- oder Ausschalten einer
+  /// Ebene). Dieser Client wird aber von allen Ebenen gemeinsam genutzt: Danach
+  /// schlug jede neue Kachel mit "Client is already closed" fehl, nur bereits
+  /// gespeicherte Kacheln waren noch sichtbar. Deshalb ignoriert close() den
+  /// Aufruf; beendet wird er erst mit shutdown().
   @override
-  void close() {
+  void close() {}
+
+  void shutdown() {
     _notifyTimer?.cancel();
     _inner.close();
-    super.close();
   }
 }
 
