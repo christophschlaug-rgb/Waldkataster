@@ -211,3 +211,12 @@ fehlt, hilft die Seite "Dienste prüfen" (Menü Ebenen → Dienste prüfen).
 - Schummerung: Die Schattierungs-Technik (Version 2.1.2/2.1.3) ist wieder
   entfernt, sie färbte die Karte schwarz. Die Schummerung liegt wieder als
   Untergrund unter der teiltransparenten Hintergrundkarte (Reliefstärke)
+
+### Version 2.1.5
+
+- Ursache der Kachelschnitte und fehlenden Ebenen gefunden: Der gemeinsame
+  Kachel-Client wurde beim Ein- oder Ausschalten einer Ebene von der Karte
+  geschlossen; danach konnten nur noch bereits gespeicherte Kacheln angezeigt
+  werden, neue schlugen mit "Client is already closed" fehl. Der Client ist
+  jetzt gegen vorzeitiges Schließen geschützt
+- Reliefstärke der Schummerung: Standard 50 %
