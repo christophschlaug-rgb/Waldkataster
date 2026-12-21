@@ -1,7 +1,7 @@
 name: waldkataster_app
 description: "Mein Forstrevier: Flurkarte, Luftbild, Parzellen und Maßnahmen fuer den Wald (Rheinland-Pfalz)."
 publish_to: 'none'
-version: 2.1.1+18
+version: 2.1.2+19
 
 environment:
   sdk: '>=3.3.0 <4.0.0'

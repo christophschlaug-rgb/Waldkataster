@@ -186,3 +186,13 @@ fehlt, hilft die Seite "Dienste prüfen" (Menü Ebenen → Dienste prüfen).
   Metadaten-Ebene des Dienstes wird nicht mehr mit angefordert
 - "Dienste prüfen": Knopf "Test" je Dienst ruft eine Kachel an der aktuellen
   Kartenmitte ab und zeigt Antwort und Abfrage (Fehlersuche)
+
+### Version 2.1.2
+
+- Schummerung: kleine, glatte Kacheln wurden fälschlich als leer aussortiert
+  (Ursache der milchigen Flächen und Schnitte); die Leerbild-Prüfung gilt jetzt
+  nur noch für das Luftbild
+- Schummerung als Schattierung über der Karte (Luftbild bleibt klar), über
+  Kachelstufe 16 wird vergrößert (kein Verschwinden beim Hineinzoomen)
+- Maßstabsgrenze der Dienste berücksichtigt die tatsächliche Kachelstufe
+- GPS: Schalter "Nur GPS-Satelliten nutzen" und Filter für einzelne Ausreißer
