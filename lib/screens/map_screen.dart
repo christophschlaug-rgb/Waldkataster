@@ -141,6 +141,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   _DrawSession? _draw;
   String? _placeChoice;
   bool _backupRunning = false;
+  int _dopBadLevel = -1;
+  final ValueNotifier<bool> _debugTiles = ValueNotifier<bool>(false);
   double _bestAcc = double.infinity;
   DateTime? _bestAccAt;
   DateTime? _lastGoodAt;
@@ -166,6 +168,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _heading.heading.addListener(_onHeading);
+    _debugTiles.addListener(_onDebugTiles);
     _bootstrap();
   }
 
@@ -176,6 +179,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     _loadTimer?.cancel();
     _measureTimer?.cancel();
     _heading.heading.removeListener(_onHeading);
+    _debugTiles.removeListener(_onDebugTiles);
+    _debugTiles.dispose();
     _heading.dispose();
     _zoom.dispose();
     _dotZoom.dispose();
@@ -236,10 +241,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
         client.close();
         return;
       }
-      final dopCaps = services['dop']?.caps;
-      client.blankCheckPrefixes = [
-        if (dopCaps != null) dopCaps.getMapUrl else 'https://www.geoportal.rlp.de/mapbender/php/wms.php?layer_id=61675',
-      ];
+      client.servicePrefixes = _prefixesOf(services);
+      client.onStatsChanged = _onTileStats;
       setState(() {
         _settings = settings;
         _saved = saved;
@@ -1923,7 +1926,9 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     final geoProvider = geo ? _geoProviderFor(svc, names, format) : null;
 
     return TileLayer(
-      key: ValueKey('${svc.def.id}:${names.join('|')}:$minZoom:$maxZoom'),
+      key: ValueKey(
+        '${svc.def.id}:${names.join('|')}:$minZoom:$maxZoom:${_debugTiles.value}',
+      ),
       urlTemplate: geo ? 'https://wms.invalid/{z}/{x}/{y}' : null,
       wmsOptions: geo
           ? null
@@ -1939,9 +1944,9 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       minZoom: minZoom,
       maxZoom: maxZoom,
       maxNativeZoom: maxNativeZoom,
-      tileBuilder: tileBuilder,
-      panBuffer: 2,
-      keepBuffer: 4,
+      tileBuilder: _debugBuilder(svc.def.id, tileBuilder),
+      panBuffer: 1,
+      keepBuffer: 2,
       tileDisplay: TileDisplay.instantaneous(opacity: opacity),
       errorTileCallback: (tile, error, stackTrace) {
         _tileErrors.update(svc.def.id, (v) => v + 1, ifAbsent: () => 1);
@@ -1965,6 +1970,9 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       aerialMin = aerialSvc!.minZoomFor(
         s.aerialLayers ?? WmsCatalog.defaultLayers(aerialSvc),
       );
+      if (_dopBadLevel >= 0 && _dopBadLevel + 0.5 > aerialMin) {
+        aerialMin = _dopBadLevel + 0.5;
+      }
     }
 
     // Die Karte RP liegt immer darunter: Wo das Luftbild noch laedt oder keine
@@ -2723,6 +2731,66 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
 
   bool _vis(String key) => !_settings.hidden.contains(key);
 
+  void _onDebugTiles() {
+    if (mounted) setState(() {});
+  }
+
+  Map<String, String> _prefixesOf(Map<String, WmsService> m) => {
+        for (final e in m.entries)
+          if (e.value.caps != null) e.key: e.value.caps!.getMapUrl,
+      };
+
+  /// Die Kachelstatistik hat sich geaendert: Ab welcher Kachelstufe liefert das
+  /// Luftbild brauchbare Bilder? Auf Stufen mit fast nur leeren Kacheln bleibt
+  /// die Karte sichtbar.
+  void _onTileStats() {
+    if (!mounted) return;
+    final bad = _client?.maxInvalidLevel('dop') ?? -1;
+    if (bad != _dopBadLevel) setState(() => _dopBadLevel = bad);
+  }
+
+  /// Rahmen und Beschriftung je Kachel (Fehlersuche).
+  Widget Function(BuildContext, Widget, TileImage)? _debugBuilder(
+    String id,
+    Widget Function(BuildContext, Widget, TileImage)? inner,
+  ) {
+    if (!_debugTiles.value) return inner;
+    const colors = {
+      'dop': Colors.red,
+      'shade': Colors.blue,
+      'topo': Colors.green,
+    };
+    const offsets = {'dop': 2.0, 'shade': 14.0, 'topo': 26.0};
+    final color = colors[id];
+    if (color == null) return inner;
+    return (context, tileWidget, tile) {
+      final child = inner != null ? inner(context, tileWidget, tile) : tileWidget;
+      final c = tile.coordinates;
+      return Stack(
+        fit: StackFit.expand,
+        children: [
+          child,
+          IgnorePointer(
+            child: DecoratedBox(
+              decoration: BoxDecoration(border: Border.all(color: color, width: 1)),
+            ),
+          ),
+          Positioned(
+            left: 2,
+            top: offsets[id] ?? 2,
+            child: Container(
+              color: Colors.white70,
+              child: Text(
+                '$id ${c.z}/${c.x}/${c.y}',
+                style: TextStyle(fontSize: 9, color: color),
+              ),
+            ),
+          ),
+        ],
+      );
+    };
+  }
+
   List<String> _layerNamesFor(WmsService svc) {
     switch (svc.def.id) {
       case 'flur':
@@ -3216,7 +3284,13 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
           tileErrors: Map<String, int>.of(_tileErrors),
           lastTileError: _lastTileError,
           onTest: _testService,
+          statLines: () => _client?.statLines() ?? const <String, List<String>>{},
+          debugTiles: _debugTiles,
+          onResetStats: () => _client?.resetStats(),
+          onClearCache: () async => (await _client?.clearCache()) ?? 0,
           extraLines: [
+            if (_dopBadLevel >= 0)
+              'Luftbild: Kachelstufe $_dopBadLevel und darunter liefert leere Bilder; die Karte zeigt das Luftbild erst ab Zoomstufe ${(_dopBadLevel + 0.5).toStringAsFixed(1)}.',
             'Grenzpunkte (OGC API): ${_pointsDiag ?? 'noch nicht abgefragt (ab Zoomstufe ${kPointsMinZoom.round()})'}',
             if (_dbError != null) 'Punktspeicher: $_dbError',
           ],
@@ -3232,6 +3306,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       if (!mounted) return;
       setState(() {
         _services = services;
+        _client?.servicePrefixes = _prefixesOf(services);
         _tileErrors.clear();
         _lastTileError = null;
         _loading = false;
