@@ -196,3 +196,12 @@ fehlt, hilft die Seite "Dienste prüfen" (Menü Ebenen → Dienste prüfen).
   Kachelstufe 16 wird vergrößert (kein Verschwinden beim Hineinzoomen)
 - Maßstabsgrenze der Dienste berücksichtigt die tatsächliche Kachelstufe
 - GPS: Schalter "Nur GPS-Satelliten nutzen" und Filter für einzelne Ausreißer
+
+### Version 2.1.3
+
+- Kartenkacheln: höchstens 8 gleichzeitige Anfragen, Zeitlimit und bis zu zwei
+  Wiederholungen bei Serverfehlern (429, 5xx) und Abbrüchen
+- Luftbild: lernt anhand leerer Kacheln, ab welcher Kachelstufe der Dienst
+  Bilder liefert, und zeigt darunter die Karte
+- "Dienste prüfen": Kachelstatistik je Dienst und Kachelstufe, Kachelraster
+  zum Einblenden (Stufe/Spalte/Zeile), Kachelspeicher leeren
