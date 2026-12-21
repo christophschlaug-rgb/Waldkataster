@@ -141,6 +141,9 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   _DrawSession? _draw;
   String? _placeChoice;
   bool _backupRunning = false;
+  double _bestAcc = double.infinity;
+  DateTime? _bestAccAt;
+  DateTime? _lastGoodAt;
   String? _selParcelId;
   bool _pickMode = false;
   bool _pickBusy = false;
@@ -233,6 +236,10 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
         client.close();
         return;
       }
+      final dopCaps = services['dop']?.caps;
+      client.blankCheckPrefixes = [
+        if (dopCaps != null) dopCaps.getMapUrl else 'https://www.geoportal.rlp.de/mapbender/php/wms.php?layer_id=61675',
+      ];
       setState(() {
         _settings = settings;
         _saved = saved;
@@ -299,6 +306,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
         locationSettings: AndroidSettings(
           accuracy: LocationAccuracy.best,
           distanceFilter: 0,
+          forceLocationManager: _settings.gpsOnly,
           intervalDuration: const Duration(seconds: 1),
         ),
       ).listen(
@@ -312,8 +320,31 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     }
   }
 
+  /// Ignoriert einzelne Ausreisser: eine Messung, die deutlich schlechter ist
+  /// als die beste der letzten 30 Sekunden, wird hoechstens 20 Sekunden lang
+  /// uebergangen. So springen Anzeige und Position weniger.
+  bool _acceptFix(Position p) {
+    final now = DateTime.now();
+    final bestAt = _bestAccAt;
+    if (bestAt != null && now.difference(bestAt) > const Duration(seconds: 30)) {
+      _bestAcc = double.infinity;
+    }
+    if (p.accuracy < _bestAcc) {
+      _bestAcc = p.accuracy;
+      _bestAccAt = now;
+    }
+    final last = _lastGoodAt;
+    final bad = p.accuracy > 25 && p.accuracy > _bestAcc * 2.5;
+    if (bad && last != null && now.difference(last) < const Duration(seconds: 20)) {
+      return false;
+    }
+    _lastGoodAt = now;
+    return true;
+  }
+
   void _onPosition(Position p) {
     if (!mounted) return;
+    if (!_acceptFix(p)) return;
     setState(() {
       _pos = p;
       _locationMessage = null;
@@ -1876,6 +1907,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     List<String>? layerNames,
     double minZoom = 0,
     double maxZoom = 22,
+    int maxNativeZoom = 20,
+    Widget Function(BuildContext, Widget, TileImage)? tileBuilder,
   }) {
     if (svc == null || !svc.usable || _provider == null) return null;
     final caps = svc.caps!;
@@ -1905,7 +1938,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       userAgentPackageName: kAppPackage,
       minZoom: minZoom,
       maxZoom: maxZoom,
-      maxNativeZoom: 20,
+      maxNativeZoom: maxNativeZoom,
+      tileBuilder: tileBuilder,
       panBuffer: 2,
       keepBuffer: 4,
       tileDisplay: TileDisplay.instantaneous(opacity: opacity),
@@ -1933,50 +1967,38 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       );
     }
 
-    // Schummerung (Relief): liegt als deckende Ebene UNTER der Hintergrundkarte,
-    // die je nach Reliefstaerke teiltransparent darueber liegt. So bleibt das
-    // Relief auch im Wald gut sichtbar.
-    final shadeSvc = s.shadeOn ? _services['shade'] : null;
-    TileLayer? shade;
-    if (shadeSvc != null) {
-      final shadeNames = WmsCatalog.defaultLayers(shadeSvc);
-      shade = _wmsLayer(
-        shadeSvc,
-        transparent: false,
-        opacity: 1,
-        minZoom: shadeSvc.minZoomFor(shadeNames),
-      );
-    }
-    final baseOpacity = shade != null ? 1.0 - 0.6 * s.shadeOpacity : 1.0;
-    final topoSvc = _services['topo'];
-
-    if (shade == null) {
-      // Die Karte RP liegt immer darunter: Wo das Luftbild noch laedt oder keine
-      // Bilder liefert, bleibt so die Karte sichtbar statt einer weissen Flaeche.
-      final topo = _wmsLayer(topoSvc, transparent: false, opacity: 1);
-      if (topo != null) layers.add(topo);
-    } else {
-      layers.add(shade);
-      if (!(aerialWanted && aerialMin == 0)) {
-        final topo = _wmsLayer(
-          topoSvc,
-          transparent: false,
-          opacity: baseOpacity,
-          maxZoom: (aerialWanted && aerialMin > 0) ? aerialMin - 0.01 : 22,
-        );
-        if (topo != null) layers.add(topo);
-      }
-    }
+    // Die Karte RP liegt immer darunter: Wo das Luftbild noch laedt oder keine
+    // Bilder liefert, bleibt so die Karte sichtbar statt einer weissen Flaeche.
+    final topo = _wmsLayer(_services['topo'], transparent: false, opacity: 1);
+    if (topo != null) layers.add(topo);
 
     if (aerialWanted) {
       final aerial = _wmsLayer(
         aerialSvc,
         transparent: false,
-        opacity: baseOpacity,
+        opacity: 1,
         layerNames: s.aerialLayers,
         minZoom: aerialMin,
       );
       if (aerial != null) layers.add(aerial);
+    }
+
+    // Schummerung: nur die Schattenseiten werden als dunkle Schattierung ueber
+    // die Karte gelegt (Helligkeit der Kachel wird zu Deckkraft), so bleibt das
+    // Luftbild klar. Ueber der Kachelstufe 16 wird vergroessert.
+    if (s.shadeOn) {
+      final shadeSvc = _services['shade'];
+      final names =
+          shadeSvc == null ? <String>[] : WmsCatalog.defaultLayers(shadeSvc);
+      final shade = _wmsLayer(
+        shadeSvc,
+        transparent: false,
+        opacity: s.shadeOpacity,
+        minZoom: shadeSvc == null ? 0 : shadeSvc.minZoomFor(names),
+        maxNativeZoom: 16,
+        tileBuilder: _shadowTileBuilder,
+      );
+      if (shade != null) layers.add(shade);
     }
     if (s.floodOn) {
       final floodSvc = _services['flood'];
@@ -2676,6 +2698,29 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     ];
   }
 
+  /// Wandelt die helle Schummerungs-Kachel in eine Schattierung um: Flaches
+  /// Gelaende (Grauwert ca. 180) wird durchsichtig, dunklere Hangseiten werden
+  /// schwarz mit steigender Deckkraft.
+  static const List<double> _shadowMatrix = [
+    0, 0, 0, 0, 0, //
+    0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0,
+    -0.54, -1.06, -0.21, 0, 321,
+  ];
+
+  Widget _shadowTileBuilder(BuildContext context, Widget tileWidget, TileImage tile) {
+    return ColorFiltered(
+      colorFilter: const ColorFilter.matrix(_shadowMatrix),
+      child: tileWidget,
+    );
+  }
+
+  /// Startet die Standortabfrage neu (nach Wechsel der Einstellung).
+  void _restartSensors() {
+    _stopSensors();
+    _startSensors();
+  }
+
   bool _vis(String key) => !_settings.hidden.contains(key);
 
   List<String> _layerNamesFor(WmsService svc) {
@@ -2969,7 +3014,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
             title: const Text('Schummerung (Geländerelief)'),
-            subtitle: const Text('Hänge und Senken; die Hintergrundkarte wird teiltransparent'),
+            subtitle: const Text('Schattierung der Hänge über der Karte'),
             value: s.shadeOn,
             onChanged: (v) => _change(setSheet, () => _settings.shadeOn = v),
           ),
@@ -3046,6 +3091,16 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
             subtitle: const Text('Ab Zoomstufe 13'),
             value: s.parcelLabels,
             onChanged: (v) => _change(setSheet, () => _settings.parcelLabels = v),
+          ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Nur GPS-Satelliten nutzen'),
+            subtitle: const Text('Ruhigere Werte im Wald; ohne WLAN- und Funkzellen-Ortung, drinnen kein Empfang'),
+            value: s.gpsOnly,
+            onChanged: (v) {
+              _change(setSheet, () => _settings.gpsOnly = v);
+              _restartSensors();
+            },
           ),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
