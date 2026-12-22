@@ -220,3 +220,10 @@ fehlt, hilft die Seite "Dienste prüfen" (Menü Ebenen → Dienste prüfen).
   werden, neue schlugen mit "Client is already closed" fehl. Der Client ist
   jetzt gegen vorzeitiges Schließen geschützt
 - Reliefstärke der Schummerung: Standard 50 %
+
+### Version 2.2.0
+
+- Fotos zu Grenzpunkten (Katasterpunkte und eigene Punkte), auch in der Sicherung
+- Eckpunkte einer Fläche oder Linie nachträglich verschieben, einfügen und
+  löschen (Flächenseite: "Eckpunkte verschieben"); Fläche, Länge und
+  Parzellenanteile werden neu berechnet
