@@ -73,6 +73,14 @@ class _DrawSession {
   _DrawSession(this.type, {this.replace, this.convertFrom});
 }
 
+/// Nachtraegliches Verschieben der Eckpunkte einer Flaeche oder Linie.
+class _VertexEdit {
+  final GeoShape shape;
+  final List<LatLng> points;
+  int? selected;
+  _VertexEdit(this.shape) : points = List<LatLng>.of(shape.points);
+}
+
 class MapScreen extends StatefulWidget {
   const MapScreen({super.key});
 
@@ -139,6 +147,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   List<Damage> _damages = [];
   List<GeoShape> _shapes = [];
   _DrawSession? _draw;
+  _VertexEdit? _vedit;
   String? _placeChoice;
   bool _backupRunning = false;
   int _dopBadLevel = -1;
@@ -581,6 +590,10 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   /// 26 Bildpunkten Umkreis wird geoeffnet. Sonst gilt: im Auswahlmodus wird
   /// das Flurstueck geladen, sonst die angetippte eigene Parzelle gezeigt.
   void _onMapTap(LatLng tap) {
+    if (_vedit != null) {
+      _vertexTap(tap);
+      return;
+    }
     if (_draw != null) {
       _drawAddPoint(tap);
       return;
@@ -785,6 +798,13 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
               lon: c.longitude,
             );
           }
+          return;
+        }
+      }
+    } else if (kind == 'editpoints') {
+      for (final s in _shapes) {
+        if (s.id == id) {
+          _startVertexEdit(s);
           return;
         }
       }
@@ -1264,6 +1284,163 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       }
     }
     return best;
+  }
+
+  // ------------------------------------------ Eckpunkte verschieben
+
+  void _startVertexEdit(GeoShape s) {
+    setState(() {
+      _pickMode = false;
+      _repickId = null;
+      _draw = null;
+      _vedit = _VertexEdit(s);
+    });
+    _fitPoints(s.points);
+    _snack('Tippe einen Punkt an und danach die neue Stelle auf der Karte.');
+  }
+
+  void _vertexTap(LatLng tap) {
+    final v = _vedit;
+    if (v == null) return;
+    final metersPerPixel = 156543.034 *
+        math.cos(tap.latitude * math.pi / 180) /
+        math.pow(2, _map.camera.zoom);
+    var best = 30 * metersPerPixel;
+    int? hit;
+    for (var i = 0; i < v.points.length; i++) {
+      final d = _meters(tap, v.points[i].latitude, v.points[i].longitude);
+      if (d < best) {
+        best = d;
+        hit = i;
+      }
+    }
+    final sel = v.selected;
+    if (hit == null && sel == null) {
+      _snack('Tippe zuerst den Punkt an, den du verschieben möchtest.');
+      return;
+    }
+    setState(() {
+      if (hit != null) {
+        v.selected = hit;
+      } else if (sel != null) {
+        v.points[sel] = tap;
+      }
+    });
+  }
+
+  void _vertexHere() {
+    final v = _vedit;
+    final sel = v?.selected;
+    if (v == null || sel == null) return;
+    final p = _pos;
+    if (p == null) {
+      _snack(_locationMessage ?? 'Noch kein GPS-Signal.');
+      return;
+    }
+    setState(() => v.points[sel] = LatLng(p.latitude, p.longitude));
+  }
+
+  /// Fuegt hinter dem gewaehlten Punkt einen neuen in die Mitte der Strecke ein.
+  void _vertexInsert() {
+    final v = _vedit;
+    final sel = v?.selected;
+    if (v == null || sel == null) return;
+    final n = v.points.length;
+    var a = sel;
+    var b = sel + 1;
+    if (b >= n) {
+      if (v.shape.isLine) {
+        a = sel - 1;
+        b = sel;
+      } else {
+        b = 0;
+      }
+    }
+    final mid = LatLng(
+      (v.points[a].latitude + v.points[b].latitude) / 2,
+      (v.points[a].longitude + v.points[b].longitude) / 2,
+    );
+    setState(() {
+      v.points.insert(a + 1, mid);
+      v.selected = a + 1;
+    });
+  }
+
+  void _vertexDelete() {
+    final v = _vedit;
+    final sel = v?.selected;
+    if (v == null || sel == null) return;
+    final min = v.shape.isLine ? 2 : 3;
+    if (v.points.length <= min) {
+      _snack('Es müssen mindestens $min Punkte bleiben.');
+      return;
+    }
+    setState(() {
+      v.points.removeAt(sel);
+      v.selected = null;
+    });
+  }
+
+  void _vertexCancel() => setState(() => _vedit = null);
+
+  Future<void> _vertexFinish() async {
+    final v = _vedit;
+    if (v == null) return;
+    final shape = v.shape;
+    final stats = computeShapeStats(
+      isLine: shape.isLine,
+      points: v.points,
+      width: shape.width,
+      parcels: _parcelRefs(),
+    );
+    final updated = shape.copyWith(
+      points: List<LatLng>.of(v.points),
+      areaM2: stats.areaM2,
+      lengthM: stats.lengthM,
+      shares: stats.shares,
+    );
+    try {
+      await DbService.instance.upsertShape(updated);
+    } catch (e) {
+      _snack('Speichern nicht möglich: $e');
+      return;
+    }
+    if (!mounted) return;
+    setState(() => _vedit = null);
+    await _reloadForest();
+    _snack(
+      '${updated.type.label} geändert: '
+      '${updated.isLine ? formatMeters(updated.lengthM) : formatArea(updated.areaM2)}',
+    );
+    await _openShape(updated);
+  }
+
+  Widget _buildVertexPanel() {
+    final v = _vedit;
+    if (v == null) return const SizedBox.shrink();
+    final pts = v.points;
+    final area = (!v.shape.isLine && pts.length >= 3) ? ringAreaM2(pts) : 0.0;
+    return Positioned(
+      left: 8,
+      right: 8,
+      bottom: 30,
+      child: SafeArea(
+        top: false,
+        child: VertexPanel(
+          type: v.shape.type,
+          pointCount: pts.length,
+          selected: v.selected,
+          areaM2: area,
+          lengthM: lineLengthM(pts),
+          accuracyM: _pos?.accuracy,
+          onInsert: _vertexInsert,
+          onDelete: _vertexDelete,
+          onHere: _vertexHere,
+          onFinish: _vertexFinish,
+          onCancel: _vertexCancel,
+        ),
+      ),
+    );
   }
 
   Widget _buildDrawPanel() {
@@ -2079,7 +2256,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
         onPositionChanged: _onCameraChanged,
         onTap: (tapPosition, point) => _onMapTap(point),
         onLongPress: (tapPosition, point) {
-          if (_draw == null) _showCreateMenu(point);
+          if (_draw == null && _vedit == null) _showCreateMenu(point);
         },
       ),
       children: [
@@ -2109,13 +2286,25 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
         PolygonLayer(
           polygons: [
             for (final sh in _shapes)
-              if (!sh.isLine && sh.points.length >= 3 && _vis('shape:${sh.kind}'))
+              if (!sh.isLine &&
+                  sh.points.length >= 3 &&
+                  _vis('shape:${sh.kind}') &&
+                  sh.id != _vedit?.shape.id)
                 Polygon(
                   points: sh.points,
                   color: sh.type.color.withAlpha(75),
                   borderColor: sh.type.color,
                   borderStrokeWidth: 2.5,
                 ),
+            if (_vedit != null &&
+                !_vedit!.shape.isLine &&
+                _vedit!.points.length >= 3)
+              Polygon(
+                points: _vedit!.points,
+                color: _vedit!.shape.type.color.withAlpha(60),
+                borderColor: _vedit!.shape.type.color,
+                borderStrokeWidth: 3,
+              ),
             if (_draw != null && !_draw!.type.isLine && _draw!.points.length >= 3)
               Polygon(
                 points: _draw!.points,
@@ -2128,12 +2317,23 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
         PolylineLayer(
           polylines: [
             for (final sh in _shapes)
-              if (sh.isLine && sh.points.length >= 2 && _vis('shape:${sh.kind}'))
+              if (sh.isLine &&
+                  sh.points.length >= 2 &&
+                  _vis('shape:${sh.kind}') &&
+                  sh.id != _vedit?.shape.id)
                 Polyline(
                   points: sh.points,
                   strokeWidth: 5,
                   color: sh.type.color,
                 ),
+            if (_vedit != null && _vedit!.points.length >= 2)
+              Polyline(
+                points: _vedit!.shape.isLine
+                    ? _vedit!.points
+                    : [..._vedit!.points, _vedit!.points.first],
+                strokeWidth: 3,
+                color: _vedit!.shape.type.color,
+              ),
             if (_draw != null && _draw!.points.length >= 2)
               Polyline(
                 points: _draw!.type.isLine
@@ -2160,6 +2360,40 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                             : _draw!.type.color,
                         shape: BoxShape.circle,
                         border: Border.all(color: _draw!.type.color, width: 2),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        if (_vedit != null)
+          MarkerLayer(
+            markers: [
+              for (var i = 0; i < _vedit!.points.length; i++)
+                Marker(
+                  point: _vedit!.points[i],
+                  width: i == _vedit!.selected ? 34 : 26,
+                  height: i == _vedit!.selected ? 34 : 26,
+                  child: IgnorePointer(
+                    child: Container(
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: i == _vedit!.selected
+                            ? Colors.yellow
+                            : Colors.white,
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: _vedit!.shape.type.color,
+                          width: i == _vedit!.selected ? 4 : 2,
+                        ),
+                      ),
+                      child: Text(
+                        '${i + 1}',
+                        style: const TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.black87,
+                        ),
                       ),
                     ),
                   ),
@@ -3373,6 +3607,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
           _buildAttribution(),
           _buildGuidance(),
           _buildDrawPanel(),
+          _buildVertexPanel(),
         ],
       ),
     );

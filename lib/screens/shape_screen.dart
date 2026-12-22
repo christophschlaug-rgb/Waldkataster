@@ -372,6 +372,12 @@ class _ShapeScreenState extends State<ShapeScreen> {
           ),
           const SizedBox(height: 8),
           OutlinedButton.icon(
+            onPressed: () => Navigator.of(context).pop('editpoints:${_shape.id}'),
+            icon: const Icon(Icons.open_with),
+            label: Text(_shape.isLine ? 'Punkte der Linie verschieben' : 'Eckpunkte verschieben'),
+          ),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
             onPressed: () => Navigator.of(context).pop('redraw:${_shape.id}'),
             icon: const Icon(Icons.edit),
             label: Text(_shape.isLine ? 'Linie neu zeichnen' : 'Fläche neu zeichnen'),

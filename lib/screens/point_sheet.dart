@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../models/marked_point.dart';
 import '../widgets/map_widgets.dart';
+import '../widgets/photo_strip.dart';
 
 String formatDate(DateTime d) {
   String two(int v) => v.toString().padLeft(2, '0');
@@ -33,6 +34,7 @@ class PointSheet extends StatefulWidget {
 
 class _PointSheetState extends State<PointSheet> {
   late PointStatus _status;
+  late List<String> _photos;
   late final TextEditingController _note;
   late final TextEditingController _name;
 
@@ -40,6 +42,7 @@ class _PointSheetState extends State<PointSheet> {
   void initState() {
     super.initState();
     _status = widget.point.status;
+    _photos = List<String>.of(widget.point.photos);
     _note = TextEditingController(text: widget.point.note);
     _name = TextEditingController(text: widget.point.name);
   }
@@ -57,6 +60,7 @@ class _PointSheetState extends State<PointSheet> {
       name: widget.point.isOwn && name.isNotEmpty ? name : null,
       status: _status,
       note: _note.text.trim(),
+      photos: _photos,
     );
     await widget.onSave(updated);
     if (mounted) Navigator.of(context).pop();
@@ -145,6 +149,13 @@ class _PointSheetState extends State<PointSheet> {
                 labelText: 'Notiz',
                 border: OutlineInputBorder(),
               ),
+            ),
+            const SizedBox(height: 12),
+            const Text('Fotos', style: TextStyle(fontWeight: FontWeight.bold)),
+            const SizedBox(height: 4),
+            PhotoStrip(
+              photos: _photos,
+              onChanged: (v) => setState(() => _photos = v),
             ),
             if (p.hasMeasurement) ...[
               const SizedBox(height: 12),
