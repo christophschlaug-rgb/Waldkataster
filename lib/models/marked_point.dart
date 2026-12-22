@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 enum PointStatus { open, found, notFound, buried }
 
 String statusLabel(PointStatus s) {
@@ -32,6 +34,7 @@ class MarkedPoint {
 
   /// Eigenschaften des Katasterpunkts (JSON), damit sie auch offline lesbar sind.
   final String? attributesJson;
+  final List<String> photos;
   final DateTime updatedAt;
 
   const MarkedPoint({
@@ -48,6 +51,7 @@ class MarkedPoint {
     this.measuredSamples,
     this.measuredAt,
     this.attributesJson,
+    this.photos = const [],
     required this.updatedAt,
   });
 
@@ -63,6 +67,7 @@ class MarkedPoint {
     double? measuredAccuracy,
     int? measuredSamples,
     DateTime? measuredAt,
+    List<String>? photos,
   }) {
     return MarkedPoint(
       id: id,
@@ -78,6 +83,7 @@ class MarkedPoint {
       measuredSamples: measuredSamples ?? this.measuredSamples,
       measuredAt: measuredAt ?? this.measuredAt,
       attributesJson: attributesJson,
+      photos: photos ?? this.photos,
       updatedAt: DateTime.now(),
     );
   }
@@ -96,10 +102,19 @@ class MarkedPoint {
         'm_samples': measuredSamples,
         'm_at': measuredAt?.toIso8601String(),
         'attrs': attributesJson,
+        'photos': jsonEncode(photos),
         'updated_at': updatedAt.toIso8601String(),
       };
 
-  factory MarkedPoint.fromMap(Map<String, Object?> m) => MarkedPoint(
+  factory MarkedPoint.fromMap(Map<String, Object?> m) {
+    var photos = <String>[];
+    try {
+      final raw = m['photos'] as String?;
+      if (raw != null && raw.isNotEmpty) {
+        photos = (jsonDecode(raw) as List).map((e) => e.toString()).toList();
+      }
+    } catch (_) {}
+    return MarkedPoint(
         id: m['id'] as String,
         kind: m['kind'] as String,
         name: m['name'] as String,
@@ -118,6 +133,8 @@ class MarkedPoint {
             ? null
             : DateTime.tryParse(m['m_at'] as String),
         attributesJson: m['attrs'] as String?,
+        photos: photos,
         updatedAt: DateTime.parse(m['updated_at'] as String),
       );
+  }
 }
