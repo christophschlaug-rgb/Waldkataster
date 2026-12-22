@@ -47,7 +47,7 @@ class DbService {
     return openDatabase(
       path,
       password: password,
-      version: 7,
+      version: 8,
       onCreate: (db, version) async {
         await _createPoints(db);
         await _createForest(db);
@@ -58,6 +58,11 @@ class DbService {
         if (oldVersion < 2) await _createForest(db);
         if (oldVersion < 3) await _createDamagesAndMeasures(db);
         if (oldVersion < 4) await _createShapes(db);
+        if (oldVersion < 8) {
+          try {
+            await db.execute('ALTER TABLE points ADD COLUMN photos TEXT');
+          } catch (_) {}
+        }
         if (oldVersion < 7) {
           try {
             await db.execute('ALTER TABLE stands ADD COLUMN boden TEXT');
@@ -100,6 +105,7 @@ class DbService {
         m_samples INTEGER,
         m_at TEXT,
         attrs TEXT,
+        photos TEXT,
         updated_at TEXT NOT NULL
       )
     ''');

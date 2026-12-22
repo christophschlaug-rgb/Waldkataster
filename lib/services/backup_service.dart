@@ -107,7 +107,7 @@ class BackupService {
   /// vollstaendigen Pfade der vorhandenen Fotos.
   static Set<String> _photosToNames(Map<String, List<Map<String, Object?>>> dump) {
     final full = <String>{};
-    for (final t in const ['objects', 'damages', 'shapes']) {
+    for (final t in const ['points', 'objects', 'damages', 'shapes']) {
       for (final row in dump[t] ?? const <Map<String, Object?>>[]) {
         final raw = row['photos'];
         if (raw is! String || raw.isEmpty) continue;
@@ -123,7 +123,7 @@ class BackupService {
 
   static Set<String> _photoNames(Map<String, List<Map<String, Object?>>> dump) {
     final names = <String>{};
-    for (final t in const ['objects', 'damages', 'shapes']) {
+    for (final t in const ['points', 'objects', 'damages', 'shapes']) {
       for (final row in dump[t] ?? const <Map<String, Object?>>[]) {
         final raw = row['photos'];
         if (raw is! String || raw.isEmpty) continue;
@@ -139,7 +139,7 @@ class BackupService {
     Map<String, List<Map<String, Object?>>> dump,
     String dir,
   ) {
-    for (final t in const ['objects', 'damages', 'shapes']) {
+    for (final t in const ['points', 'objects', 'damages', 'shapes']) {
       for (final row in dump[t] ?? const <Map<String, Object?>>[]) {
         final raw = row['photos'];
         if (raw is! String || raw.isEmpty) continue;
