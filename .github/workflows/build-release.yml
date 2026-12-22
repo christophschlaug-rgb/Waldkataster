@@ -130,6 +130,8 @@ jobs:
 
   # Start-Test im Emulator auf mehreren Android-Versionen. Fehler hier
   # blockieren das Release nicht, sie zeigen nur Probleme an.
+  # Android 17 (API 37) fehlt: Dafuer gibt es noch kein installierbares
+  # Emulator-Abbild; bei Bedarf spaeter wieder ergaenzen.
   smoke:
     needs: build
     runs-on: ubuntu-latest
@@ -147,8 +149,6 @@ jobs:
             target: google_apis
           - api: 36
             target: google_apis_ps16k
-          - api: 37
-            target: google_apis
     steps:
       - uses: actions/checkout@v4
 
