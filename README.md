@@ -227,3 +227,9 @@ fehlt, hilft die Seite "Dienste prüfen" (Menü Ebenen → Dienste prüfen).
 - Eckpunkte einer Fläche oder Linie nachträglich verschieben, einfügen und
   löschen (Flächenseite: "Eckpunkte verschieben"); Fläche, Länge und
   Parzellenanteile werden neu berechnet
+
+### Version 2.2.1
+
+- Build-Umstellung auf Flutter 3.50.1, Gradle 9.5.0, Android-Gradle-Plugin 9.3.1
+  und Kotlin 2.4.20 (kompatibler Weg mit `android.builtInKotlin=false` und
+  `android.newDsl=false`); keine Änderung an den Funktionen der App
