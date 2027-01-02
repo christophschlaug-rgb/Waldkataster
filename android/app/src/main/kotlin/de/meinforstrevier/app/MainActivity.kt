@@ -154,6 +154,32 @@ class MainActivity : FlutterActivity() {
                 )
             }
 
+            "dial" -> {
+                val intent = Intent(
+                    Intent.ACTION_DIAL,
+                    Uri.parse("tel:" + (call.argument<String>("number") ?: "112"))
+                )
+                try {
+                    startActivity(intent)
+                    result.success(true)
+                } catch (e: ActivityNotFoundException) {
+                    result.success(false)
+                }
+            }
+
+            "openUrl" -> {
+                val intent = Intent(
+                    Intent.ACTION_VIEW,
+                    Uri.parse(call.argument<String>("url") ?: "")
+                )
+                try {
+                    startActivity(intent)
+                    result.success(true)
+                } catch (e: Exception) {
+                    result.success(false)
+                }
+            }
+
             "sendMail" -> {
                 val intent = Intent(Intent.ACTION_SENDTO).apply {
                     data = Uri.parse("mailto:")
