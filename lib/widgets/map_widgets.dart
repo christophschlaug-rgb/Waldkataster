@@ -392,3 +392,32 @@ class DamageMarker extends StatelessWidget {
     );
   }
 }
+
+
+/// Symbol eines Forstlichen Rettungspunkts (gruen mit weissem Kreuz).
+class RescueMarker extends StatelessWidget {
+  final double size;
+  final bool highlighted;
+
+  const RescueMarker({super.key, required this.size, this.highlighted = false});
+
+  @override
+  Widget build(BuildContext context) {
+    return IgnorePointer(
+      child: Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          color: const Color(0xFF1B8A3C),
+          borderRadius: BorderRadius.circular(size * 0.22),
+          border: Border.all(
+            color: highlighted ? Colors.yellow : Colors.white,
+            width: highlighted ? 3 : 1.5,
+          ),
+          boxShadow: const [BoxShadow(color: Colors.black38, blurRadius: 2)],
+        ),
+        child: Icon(Icons.add, color: Colors.white, size: size * 0.8),
+      ),
+    );
+  }
+}
