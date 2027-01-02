@@ -233,3 +233,14 @@ fehlt, hilft die Seite "Dienste prüfen" (Menü Ebenen → Dienste prüfen).
 - Build-Umstellung auf Flutter 3.50.1, Gradle 9.5.0, Android-Gradle-Plugin 9.3.1
   und Kotlin 2.4.20 (kompatibler Weg mit `android.builtInKotlin=false` und
   `android.newDsl=false`); keine Änderung an den Funktionen der App
+
+### Version 2.3.0
+
+- Forstliche Rettungspunkte (KWF-Rettungspunkte V2.21, CC BY-ND 4.0) als
+  Auszug für Rheinland-Pfalz und Randgebiet in der App (offline): zuschaltbare
+  Ebene, Antippen zeigt Nummer, Beschreibung, Entfernung und Koordinaten,
+  Zielführung zum Rettungspunkt, Hinweiszeile "Nächster Rettungspunkt"
+- Notfall-Seite: Standort zum Durchsagen (Dezimalgrad, Grad und Minuten),
+  112 wählen (öffnet die Telefon-App), nächste Rettungspunkte, Text kopieren
+- Build: compileSdk 36 für alle Plugins (Fehler bei sqflite_sqlcipher mit
+  Android-Gradle-Plugin 9)
