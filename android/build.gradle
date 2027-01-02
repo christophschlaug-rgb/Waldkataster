@@ -12,6 +12,19 @@ subprojects {
     def newSubprojectBuildDir = newBuildDir.dir(project.name)
     project.layout.buildDirectory.value(newSubprojectBuildDir)
 }
+
+// Manche Plugins (z. B. sqflite_sqlcipher) sind gegen eine alte Android-Version
+// (compileSdk 31) gebaut; ihre Abhaengigkeiten verlangen 34 oder neuer.
+// Alle Plugins werden deshalb mit compileSdk 36 uebersetzt.
+subprojects {
+    afterEvaluate { project ->
+        def androidExt = project.extensions.findByName("android")
+        if (androidExt != null && project.name != "app") {
+            androidExt.compileSdkVersion(36)
+        }
+    }
+}
+
 subprojects {
     project.evaluationDependsOn(":app")
 }
