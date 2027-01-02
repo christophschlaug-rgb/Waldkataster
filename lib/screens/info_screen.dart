@@ -115,6 +115,27 @@ class _InfoScreenState extends State<InfoScreen> {
                   '${attributionText()}\n\n$kSoilAttribution\n\n$kFloodAttribution',
                 ),
               ),
+              const Padding(
+                padding: EdgeInsets.only(bottom: 4),
+                child: Text(
+                  'Forstliche Rettungspunkte: © KWF-Rettungspunkte (Version 2.21, Stand 10/2026), '
+                  'Datenurheber, Lizenz CC BY-ND 4.0. Die Daten sind unverändert übernommen '
+                  '(Auswahl für Rheinland-Pfalz und Randgebiet).',
+                ),
+              ),
+              Row(
+                children: [
+                  TextButton(
+                    onPressed: () => NativeBridge.openUrl(kRescueUrl),
+                    child: const Text('KWF-Rettungspunkte'),
+                  ),
+                  TextButton(
+                    onPressed: () => NativeBridge.openUrl(kRescueMetaUrl),
+                    child: const Text('Datenurheber'),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
             ],
           ),
           ExpansionTile(
@@ -129,7 +150,10 @@ class _InfoScreenState extends State<InfoScreen> {
                   'genau; die Übertragung in die Örtlichkeit erfordert fachkundige '
                   'Bewertung. Das Handy-GPS ist unter Baumkronen oft nur auf mehrere '
                   'Meter genau. Flächen und Anteile sind berechnete Näherungswerte. '
-                  'Die Nutzung erfolgt auf eigene Verantwortung.',
+                  'Die Nutzung erfolgt auf eigene Verantwortung.\n\n'
+                  'Rettungspunkte und die Notfall-Seite ersetzen weder den Notruf 112 noch '
+                  'eine amtliche Notfall-App. Die Daten können unvollständig oder veraltet '
+                  'sein; Entfernungen sind Luftlinie.',
                 ),
               ),
             ],

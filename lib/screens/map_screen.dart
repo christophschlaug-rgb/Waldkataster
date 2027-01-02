@@ -28,6 +28,8 @@ import 'parcel_screen.dart';
 import 'shape_screen.dart';
 import 'view_screen.dart';
 import '../services/backup_service.dart';
+import '../services/rescue_service.dart';
+import 'emergency_screen.dart';
 import '../services/geo_wms_tile_provider.dart';
 import '../services/native_bridge.dart';
 import '../services/report_service.dart';
@@ -151,6 +153,13 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   String? _placeChoice;
   bool _backupRunning = false;
   int _dopBadLevel = -1;
+  RescueData? _rescue;
+  final ValueNotifier<List<RescuePoint>> _rescueView =
+      ValueNotifier<List<RescuePoint>>(const []);
+  final ValueNotifier<Position?> _posLive = ValueNotifier<Position?>(null);
+  Timer? _rescueTimer;
+  RescuePoint? _nearestRescue;
+  DateTime? _nearestRescueAt;
   final ValueNotifier<bool> _debugTiles = ValueNotifier<bool>(false);
   double _bestAcc = double.infinity;
   DateTime? _bestAccAt;
@@ -178,6 +187,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     _heading.heading.addListener(_onHeading);
     _debugTiles.addListener(_onDebugTiles);
+    _loadRescue();
     _bootstrap();
   }
 
@@ -190,6 +200,9 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     _heading.heading.removeListener(_onHeading);
     _debugTiles.removeListener(_onDebugTiles);
     _debugTiles.dispose();
+    _rescueTimer?.cancel();
+    _rescueView.dispose();
+    _posLive.dispose();
     _heading.dispose();
     _zoom.dispose();
     _dotZoom.dispose();
@@ -357,6 +370,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   void _onPosition(Position p) {
     if (!mounted) return;
     if (!_acceptFix(p)) return;
+    _posLive.value = p;
     setState(() {
       _pos = p;
       _locationMessage = null;
@@ -423,6 +437,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     _zoom.value = _map.camera.zoom;
     _dotZoom.value = (_map.camera.zoom * 2).floor() / 2;
     _scheduleLoadPoints(_map.camera);
+    _updateRescueView(_map.camera);
   }
 
   void _onCameraChanged(MapCamera camera, bool hasGesture) {
@@ -430,7 +445,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     final q = (camera.zoom * 2).floor() / 2;
     if (q != _dotZoom.value) _dotZoom.value = q;
     if (hasGesture && _follow) setState(() => _follow = false);
-    _scheduleLoadPoints(camera);
+    _scheduleLoadPointsAndRescue(camera);
   }
 
   Future<void> _applyKeepAwake() async {
@@ -441,6 +456,11 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   }
 
   // ------------------------------------------------------ Grenzpunkte
+
+  void _scheduleLoadPointsAndRescue(MapCamera camera) {
+    _scheduleRescueView();
+    _scheduleLoadPoints(camera);
+  }
 
   void _scheduleLoadPoints(MapCamera camera) {
     _loadTimer?.cancel();
@@ -612,8 +632,10 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     MarkedPoint? own;
     ForestObject? obj;
     Damage? dmg;
+    RescuePoint? resc;
 
     void clear() {
+      resc = null;
       cad = null;
       own = null;
       obj = null;
@@ -658,10 +680,25 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       }
     }
 
+    if (_settings.rescueOn && zoom >= 12) {
+      for (final r in _rescueView.value) {
+        final d = _meters(tap, r.lat, r.lon);
+        if (d < best) {
+          best = d;
+          clear();
+          resc = r;
+        }
+      }
+    }
+    final hitResc = resc;
     final hitDamage = dmg;
     final hitObject = obj;
     final hitOwn = own;
     final hitCad = cad;
+    if (hitResc != null) {
+      _openRescueSheet(hitResc);
+      return;
+    }
     if (hitDamage != null) {
       _openDamageSheet(hitDamage);
       return;
@@ -2439,6 +2476,28 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
             );
           },
         ),
+        ValueListenableBuilder<List<RescuePoint>>(
+          valueListenable: _rescueView,
+          builder: (context, list, _) {
+            if (list.isEmpty) return const SizedBox.shrink();
+            final z = _dotZoom.value;
+            final size = z < 14 ? 18.0 : (z < 16 ? 24.0 : 30.0);
+            return MarkerLayer(
+              markers: [
+                for (final r in list)
+                  Marker(
+                    point: LatLng(r.lat, r.lon),
+                    width: size,
+                    height: size,
+                    child: RescueMarker(
+                      size: size,
+                      highlighted: _targetId == 'r:${r.nr}',
+                    ),
+                  ),
+              ],
+            );
+          },
+        ),
         if (here != null && target != null)
           PolylineLayer(
             polylines: [
@@ -2643,6 +2702,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
         .toList();
 
     final boundary = _boundaryText();
+    final rescueHint = _rescueHintText();
     final notes = <String>[
       if (_settings.pointsOn && _loadingPoints) 'Grenzpunkte werden geladen …',
       if (_settings.pointsOn && !_loadingPoints && _pointsMessage != null)
@@ -2708,6 +2768,15 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                 for (final n in notes) ...[
                   const SizedBox(height: 6),
                   _chip(n, bg: Colors.white, fg: Colors.black87),
+                ],
+                if (rescueHint != null) ...[
+                  const SizedBox(height: 6),
+                  _chip(
+                    rescueHint,
+                    bg: const Color(0xFFE8F5E9),
+                    fg: Colors.black87,
+                    onTap: _openEmergency,
+                  ),
                 ],
                 if (boundary != null) ...[
                   const SizedBox(height: 6),
@@ -2961,6 +3030,171 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
 
   bool _vis(String key) => !_settings.hidden.contains(key);
 
+  // ------------------------------------------ Forstliche Rettungspunkte
+
+  Future<void> _loadRescue() async {
+    try {
+      final data = await RescueService.load();
+      if (!mounted) return;
+      setState(() => _rescue = data);
+      if (_mapReady) _updateRescueView(_map.camera);
+    } catch (_) {
+      // Ohne Rettungspunkte bleibt die Karte benutzbar
+    }
+  }
+
+  /// Sichtbare Rettungspunkte fuer die Karte (nur bei eingeschalteter Ebene
+  /// und ab Zoomstufe 12).
+  void _updateRescueView(MapCamera camera) {
+    final data = _rescue;
+    if (data == null || !_settings.rescueOn || camera.zoom < 12) {
+      if (_rescueView.value.isNotEmpty) _rescueView.value = const [];
+      return;
+    }
+    final b = camera.visibleBounds;
+    final padLat = (b.north - b.south) * 0.15;
+    final padLon = (b.east - b.west) * 0.15;
+    final out = <RescuePoint>[];
+    for (final r in data.points) {
+      if (r.lat >= b.south - padLat &&
+          r.lat <= b.north + padLat &&
+          r.lon >= b.west - padLon &&
+          r.lon <= b.east + padLon) {
+        out.add(r);
+        if (out.length >= 900) break;
+      }
+    }
+    _rescueView.value = out;
+  }
+
+  void _scheduleRescueView() {
+    if (!_settings.rescueOn) return;
+    _rescueTimer?.cancel();
+    _rescueTimer = Timer(const Duration(milliseconds: 200), () {
+      if (mounted && _mapReady) _updateRescueView(_map.camera);
+    });
+  }
+
+  String? _rescueHintText() {
+    final data = _rescue;
+    final pos = _pos;
+    if (data == null || pos == null || !_settings.rescueOn) return null;
+    final now = DateTime.now();
+    final at = _nearestRescueAt;
+    if (at == null || now.difference(at) > const Duration(seconds: 3)) {
+      final n = RescueService.nearest(
+        data.points,
+        pos.latitude,
+        pos.longitude,
+        count: 1,
+        maxKm: 30,
+      );
+      _nearestRescue = n.isEmpty ? null : n.first.point;
+      _nearestRescueAt = now;
+    }
+    final r = _nearestRescue;
+    if (r == null) return null;
+    final from = LatLng(pos.latitude, pos.longitude);
+    final d = _meters(from, r.lat, r.lon);
+    final bearing = (_distance.bearing(from, LatLng(r.lat, r.lon)) + 360) % 360;
+    return 'Nächster Rettungspunkt: ${r.nr}, ${formatMeters(d)} ${cardinal(bearing)}';
+  }
+
+  Future<void> _openEmergency() async {
+    _posLive.value ??= _pos;
+    final chosen = await Navigator.of(context).push<RescuePoint>(
+      MaterialPageRoute<RescuePoint>(
+        builder: (_) => EmergencyScreen(position: _posLive, data: _rescue),
+      ),
+    );
+    if (chosen != null) {
+      await _setTargetRaw(
+        id: 'r:${chosen.nr}',
+        name: 'Rettungspunkt ${chosen.nr}',
+        lat: chosen.lat,
+        lon: chosen.lon,
+      );
+    }
+  }
+
+  void _openRescueSheet(RescuePoint r) {
+    final pos = _pos;
+    String? dist;
+    if (pos != null) {
+      final from = LatLng(pos.latitude, pos.longitude);
+      final d = _meters(from, r.lat, r.lon);
+      final b = (_distance.bearing(from, LatLng(r.lat, r.lon)) + 360) % 360;
+      dist = '${formatMeters(d)} Luftlinie Richtung ${cardinal(b)}';
+    }
+    final version = _rescue?.version ?? '';
+    showModalBottomSheet<void>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  const RescueMarker(size: 28),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      'Rettungspunkt ${r.nr}',
+                      style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              if (r.shortDesc.isNotEmpty) Text(r.shortDesc),
+              if (dist != null) Text(dist),
+              SelectableText('${r.lat.toStringAsFixed(6)}, ${r.lon.toStringAsFixed(6)} (WGS 84)'),
+              Text(
+                'Quelle: ${r.source} · KWF-Rettungspunkte V$version',
+                style: const TextStyle(fontSize: 12, color: Colors.black54),
+              ),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 8,
+                runSpacing: 4,
+                children: [
+                  FilledButton.icon(
+                    onPressed: () {
+                      Navigator.of(ctx).pop();
+                      _setTargetRaw(
+                        id: 'r:${r.nr}',
+                        name: 'Rettungspunkt ${r.nr}',
+                        lat: r.lat,
+                        lon: r.lon,
+                      );
+                    },
+                    icon: const Icon(Icons.flag),
+                    label: const Text('Als Ziel wählen'),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: () {
+                      Navigator.of(ctx).pop();
+                      _openEmergency();
+                    },
+                    icon: const Icon(Icons.emergency),
+                    label: const Text('Notfall-Seite'),
+                  ),
+                  TextButton(
+                    onPressed: () => NativeBridge.openUrl(kRescueUrl),
+                    child: const Text('KWF-Rettungspunkte'),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   void _onDebugTiles() {
     if (mounted) setState(() {});
   }
@@ -3045,8 +3279,15 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     );
   }
 
-  String _attributionLine() =>
-      _settings.floodOn ? '${attributionText()} | $kFloodAttribution' : attributionText();
+  String _attributionLine() {
+    final parts = <String>[attributionText()];
+    if (_settings.floodOn) parts.add(kFloodAttribution);
+    final r = _rescue;
+    if (_settings.rescueOn && r != null) {
+      parts.add('© KWF-Rettungspunkte V${r.version}, Datenurheber');
+    }
+    return parts.join(' | ');
+  }
 
   /// Automatische Sicherung: hoechstens taeglich, nur im WLAN, nur bei
   /// Aenderungen (Entscheidung trifft der Sicherungsdienst).
@@ -3253,6 +3494,17 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
               ),
             ],
           ),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.emergency, color: Color(0xFFC62828)),
+            title: const Text('Notfall: Standort und Rettungspunkt'),
+            subtitle: const Text('Koordinaten zum Durchsagen, 112 wählen, nächster Rettungspunkt'),
+            onTap: () {
+              Navigator.of(ctx).pop();
+              _openEmergency();
+            },
+          ),
+          const Divider(),
           const SizedBox(height: 8),
           SegmentedButton<BaseMap>(
             segments: const [
@@ -3309,6 +3561,16 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
               children: _flurLayerTiles(setSheet),
             ),
           ],
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Rettungspunkte (Forst)'),
+            subtitle: const Text('KWF-Rettungspunkte mit nächstem Punkt, auch ohne Netz'),
+            value: s.rescueOn,
+            onChanged: (v) {
+              _change(setSheet, () => _settings.rescueOn = v);
+              if (_mapReady) _updateRescueView(_map.camera);
+            },
+          ),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
             title: const Text('Schummerung (Geländerelief)'),
