@@ -92,6 +92,11 @@ const WmsServiceDef kFloodService = WmsServiceDef(
   overlay: true,
 );
 
+/// Forstliche Rettungspunkte (KWF): Quellenangabe mit Verweisen ist Pflicht.
+const String kRescueUrl = 'https://www.rettungspunkte-forst.de';
+const String kRescueMetaUrl =
+    'https://docs.rettungspunkte-forst.de/Metadaten_KWF_Rettungspunkte.pdf';
+
 const String kFloodAttribution =
     'Sturzflutgefahrenkarten: Landesamt für Umwelt Rheinland-Pfalz (Wasserportal), '
     'simulierte Szenarien, Hinweiskarte';
