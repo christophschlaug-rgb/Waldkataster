@@ -14,6 +14,7 @@ class MapSettings {
   bool parcelLabels;
   bool boundaryInfo;
   bool gpsOnly;
+  bool rescueOn;
   bool shadeOn;
   double shadeOpacity;
   bool floodOn;
@@ -43,6 +44,7 @@ class MapSettings {
     this.parcelLabels = false,
     this.boundaryInfo = true,
     this.gpsOnly = true,
+    this.rescueOn = false,
     this.shadeOn = false,
     this.shadeOpacity = 0.5,
     this.floodOn = false,
@@ -67,6 +69,7 @@ class MapSettings {
       parcelLabels: p.getBool('parcelLabels') ?? false,
       boundaryInfo: p.getBool('boundaryInfo') ?? true,
       gpsOnly: p.getBool('gpsOnly') ?? true,
+      rescueOn: p.getBool('rescueOn') ?? false,
       shadeOn: p.getBool('shadeOn') ?? false,
       shadeOpacity: p.getDouble('shadeStrength') ?? 0.5,
       floodOn: p.getBool('floodOn') ?? false,
@@ -91,6 +94,7 @@ class MapSettings {
     await p.setBool('parcelLabels', parcelLabels);
     await p.setBool('boundaryInfo', boundaryInfo);
     await p.setBool('gpsOnly', gpsOnly);
+    await p.setBool('rescueOn', rescueOn);
     await p.setBool('shadeOn', shadeOn);
     await p.setDouble('shadeStrength', shadeOpacity);
     await p.setBool('floodOn', floodOn);
